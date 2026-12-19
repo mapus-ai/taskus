@@ -49,7 +49,7 @@ func TestBuild(t *testing.T) {
 		titles = append(titles, c.Title)
 		counts = append(counts, c.Status+"="+string(rune('0'+c.Count)))
 	}
-	if want := []string{"Бэклог", "Проработаны", "В очереди", "Выполняются", "Готово к выкладке", "В проде"}; !reflect.DeepEqual(titles, want) {
+	if want := []string{"Бэклог", "Проработаны", "В очереди", "Выполняются", "Готово к выкладке", "Недавно выпущено"}; !reflect.DeepEqual(titles, want) {
 		t.Fatalf("columns %v", titles)
 	}
 	// Drafts, cards without content or status, Archive and a duplicate are off.
