@@ -237,3 +237,23 @@ func TestHead(t *testing.T) {
 		}
 	}
 }
+
+// Page paths of the frontend answer with index.html; their neighbours do not.
+func TestPages(t *testing.T) {
+	e := New(Options{
+		BasePath: "/workshop", Static: built,
+		Metrics: metrics.NewHTTP(prometheus.NewRegistry()),
+		Pages:   []string{"/quality", "/quality/:name"},
+	})
+	for _, path := range []string{"/workshop/quality", "/workshop/quality/2026-12-18_14d"} {
+		rec := get(t, e, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>t</title>") {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	for _, path := range []string{"/workshop/qualityx", "/workshop/quality/a/b"} {
+		if rec := get(t, e, path); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d", path, rec.Code)
+		}
+	}
+}
