@@ -31,7 +31,8 @@ type Block struct {
 	// Computed is the day the index was computed, YYYY-MM-DD.
 	Computed string `json:"computed"`
 	// Change is the text after «Изменение:», e.g. "+3 к 68 за [2026-11-27, 2026-12-11)".
-	Change string `json:"change"`
+	// Not served: the page computes the change from the previous window.
+	Change string `json:"-"`
 	// From and To bound the window [From, To), YYYY-MM-DD.
 	From string `json:"from"`
 	To   string `json:"to"`

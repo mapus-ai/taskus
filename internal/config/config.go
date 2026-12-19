@@ -210,6 +210,10 @@ func (c Config) Validate() error {
 	if !strings.HasPrefix(c.BasePath, "/") || strings.HasSuffix(c.BasePath, "/") {
 		errs = append(errs, fmt.Errorf("base_path %q must start with / and not end with /", c.BasePath))
 	}
+	// On prod an empty list would quietly show every private task.
+	if c.Stand == "prod" && len(c.Board.PrivateLabels) == 0 {
+		errs = append(errs, errors.New("board: private_labels must not be empty on prod"))
+	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
 	default:

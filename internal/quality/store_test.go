@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -234,7 +236,7 @@ func TestSyncerKeepsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := store.Snapshot()
-	if snap.Version != 1 || snap.Latest == nil || snap.Latest.Name != "2026-12-18_14d" || len(snap.Reports) != 4 {
+	if snap.Version != 1 || snap.Latest == nil || snap.Latest.Block.To != "2026-12-18" || snap.Reports != 4 {
 		t.Fatalf("snapshot %+v", snap)
 	}
 	if got := testutil.ToFloat64(s.Metrics.reports); got != 4 {
@@ -289,11 +291,8 @@ func TestSyncerSkipsBrokenReport(t *testing.T) {
 	if err := s.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if snap := store.Snapshot(); !reflect.DeepEqual(snap.Skipped, []string{"2026-12-19_14d"}) || len(snap.Reports) != 4 {
+	if snap := store.Snapshot(); !reflect.DeepEqual(snap.Skipped, []string{"2026-12-19_14d"}) || snap.Reports != 4 {
 		t.Fatalf("snapshot %+v", snap)
-	}
-	if _, ok := store.Page("2026-12-19_14d"); ok {
-		t.Fatal("a skipped report has no page")
 	}
 }
 
@@ -346,8 +345,8 @@ func TestRoutes(t *testing.T) {
 		t.Fatalf("before the first load: %d %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 
-	snap, pages, _ := Build(testdataRaw(t), now)
-	if err := store.Set(snap, pages); err != nil {
+	snap, _ := Build(testdataRaw(t), now)
+	if err := store.Set(snap); err != nil {
 		t.Fatal(err)
 	}
 	rec = do(http.MethodGet, "/workshop/api/quality")
@@ -366,15 +365,24 @@ func TestRoutes(t *testing.T) {
 		t.Fatalf("HEAD: %d", rec.Code)
 	}
 
-	rec = do(http.MethodGet, "/workshop/api/quality/reports/2026-12-18_14d")
-	var page Page
-	if err := json.Unmarshal(rec.Body.Bytes(), &page); rec.Code != http.StatusOK || err != nil || !strings.Contains(page.HTML, "<table>") {
-		t.Fatalf("report page %d %s", rec.Code, rec.Body.String())
+	// No report text and no list of reports leave the service (the owner's
+	// decision 18 of 20.12.2026): the answer is the index and the series.
+	rec = do(http.MethodGet, "/workshop/api/quality")
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &top); err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range []string{"2026-12-17_14d", "..%2Fsecret", "index"} {
-		if rec = do(http.MethodGet, "/workshop/api/quality/reports/"+name); rec.Code != http.StatusNotFound {
-			t.Fatalf("%s: %d", name, rec.Code)
+	keys := slices.Sorted(maps.Keys(top))
+	if !reflect.DeepEqual(keys, []string{"latest", "loaded_at", "series", "version"}) {
+		t.Fatalf("keys %v", keys)
+	}
+	for _, word := range []string{"Сводка", "\"name\"", "report", "skipped", "change", "Изменение"} { // component titles are index data
+		if strings.Contains(rec.Body.String(), word) {
+			t.Errorf("the answer carries %q", word)
 		}
+	}
+	if rec = do(http.MethodGet, "/workshop/api/quality/reports/2026-12-18_14d"); rec.Code != http.StatusNotFound {
+		t.Fatalf("report pages are gone: %d", rec.Code)
 	}
 	if rec = do(http.MethodPost, "/workshop/api/quality"); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST: %d", rec.Code)
