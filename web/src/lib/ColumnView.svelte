@@ -1,10 +1,13 @@
 <script lang="ts">
   import RollingNumber from "./RollingNumber.svelte";
+  import { slide } from "svelte/transition";
   import CardView from "./CardView.svelte";
   import { plural } from "./plural";
   import type { Column, LabelDef } from "./types";
 
   let { column, labels }: { column: Column; labels: Map<string, LabelDef> } = $props();
+  // A card that comes to the column opens its place (none with less motion).
+  const opening = () => ({ duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320 });
   const id = $derived(`col-${column.status.replace(/\W+/g, "-").toLowerCase()}`);
 </script>
 
@@ -18,7 +21,7 @@
   {#if column.cards.length > 0}
     <ul class="cards">
       {#each column.cards as card (card.id)}
-        <li><CardView {card} {labels} /></li>
+        <li in:slide={opening()}><CardView {card} {labels} /></li>
       {/each}
     </ul>
   {:else}

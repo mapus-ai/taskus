@@ -2,6 +2,8 @@
   import { formatTime, isNewer, isStale } from "./board";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
+  import TypingLine from "./TypingLine.svelte";
+  import { lineText, newCards, withoutPending } from "./typing";
   import type { LabelDef, Snapshot } from "./types";
 
   // Until the event stream (step 3) the page asks for the board on a period;
@@ -12,9 +14,27 @@
   let snapshot = $state<Snapshot | null>(null);
   let failed = $state(false);
   let now = $state(new Date());
+  // New cards wait off the board while their line is typed (plan decision 15).
+  let pending = $state(new Set<string>());
+  let typist: ReturnType<typeof TypingLine> | undefined = $state();
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
+  const columns = $derived((snapshot?.columns ?? []).map((column) => withoutPending(column, pending)));
+
+  function show(next: Snapshot): void {
+    const fresh = typist ? newCards(snapshot, next) : [];
+    snapshot = next;
+    if (fresh.length === 0 || !typist) return;
+    pending = new Set([...pending, ...fresh.map((card) => card.id)]);
+    typist.enqueue(fresh.map((card) => ({ id: card.id, text: lineText(card) })));
+  }
+
+  function typed(id: string): void {
+    const rest = new Set(pending);
+    rest.delete(id);
+    pending = rest;
+  }
 
   async function load(): Promise<void> {
     try {
@@ -22,7 +42,7 @@
       if (resp.status === 503) return; // the service is still loading the board
       if (!resp.ok) throw new Error(`${resp.status}`);
       const next = (await resp.json()) as Snapshot;
-      if (isNewer(snapshot, next)) snapshot = next;
+      if (isNewer(snapshot, next)) show(next);
       failed = false;
     } catch {
       failed = true;
@@ -64,8 +84,9 @@
     {/if}
   </div>
   {#if snapshot}
+    <TypingLine bind:this={typist} onsent={typed} />
     <div class="columns">
-      {#each snapshot.columns as column (column.status)}
+      {#each columns as column (column.status)}
         <ColumnView {column} {labels} />
       {/each}
     </div>
@@ -87,7 +108,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 12px 48px;
-    padding: 44px 0 40px;
+    padding: 44px 0 16px;
   }
   h1 {
     margin: 0;
@@ -135,7 +156,7 @@
   }
   @media (max-width: 720px) {
     .intro {
-      padding: 28px 0 24px;
+      padding: 28px 0 12px;
       gap: 16px;
     }
     h1 {
