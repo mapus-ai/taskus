@@ -47,20 +47,23 @@
   });
 </script>
 
-<main class="page">
-  {#if snapshot}
-    <div class="summary">
+<main class="wrap">
+  <div class="intro">
+    <h1>Доска</h1>
+    {#if snapshot}
       <Counters counters={snapshot.counters} />
       <p class={["status", { warn: stale || failed }]} role="status">
         {#if failed}
-          Нет связи с сервером · данные на {formatTime(snapshot.loaded_at)}
+          Нет связи с сервером, данные на {formatTime(snapshot.loaded_at)}
         {:else if stale}
           Данные на {formatTime(snapshot.loaded_at)}: GitHub пока не отвечает
         {:else}
           Обновлено в {formatTime(snapshot.loaded_at)}
         {/if}
       </p>
-    </div>
+    {/if}
+  </div>
+  {#if snapshot}
     <div class="columns">
       {#each snapshot.columns as column (column.status)}
         <ColumnView {column} {labels} />
@@ -74,54 +77,75 @@
 </main>
 
 <style>
-  .page {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+  .wrap {
+    max-width: 1760px;
+    margin: 0 auto;
+    padding: 0 var(--gutter);
   }
-  .summary {
+  .intro {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding: 14px 16px 12px;
-    flex: none;
+    align-items: baseline;
+    gap: 12px 48px;
+    padding: 44px 0 40px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 300;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
   }
   .status {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--muted);
+    margin: 0 0 0 auto;
+    color: var(--ink-3);
+    font-size: 13px;
   }
   .status.warn {
-    color: #9a3412;
+    color: var(--alert);
   }
   .columns {
-    flex: 1;
-    min-height: 0;
     display: grid;
-    grid-template-columns: repeat(6, minmax(188px, 1fr));
-    gap: 10px;
-    padding: 0 16px 16px;
-    overflow-x: auto;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 40px;
+    padding-bottom: 80px;
   }
   .loading {
-    padding: 24px 16px;
-    color: var(--muted);
+    color: var(--ink-3);
   }
-  @media (max-width: 720px) {
-    .summary {
-      padding: 12px 12px 10px;
-    }
+  @media (max-width: 1400px) {
     .columns {
-      grid-template-columns: repeat(6, 84vw);
-      padding: 0 12px 12px;
+      gap: 28px;
+    }
+  }
+  /* Narrow screens: the columns scroll sideways, one snap per column. */
+  @media (max-width: 1100px) {
+    .columns {
+      grid-template-columns: repeat(6, 260px);
+      overflow-x: auto;
       scroll-snap-type: x mandatory;
-      scroll-padding: 0 12px;
+      scroll-padding: 0 var(--gutter);
+      margin: 0 calc(-1 * var(--gutter));
+      padding: 0 var(--gutter) 40px;
+      gap: 24px;
     }
     .columns > :global(*) {
       scroll-snap-align: start;
+    }
+  }
+  @media (max-width: 720px) {
+    .intro {
+      padding: 28px 0 24px;
+      gap: 16px;
+    }
+    h1 {
+      font-size: 28px;
+    }
+    .status {
+      margin-left: 0;
+    }
+    .columns {
+      grid-template-columns: repeat(6, 84vw);
     }
   }
 </style>

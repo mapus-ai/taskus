@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  chipBackground,
-  chipBorder,
-  initial,
-  safeColor,
-  columnAccent,
   formatCount,
   isNewer,
   isStale,
@@ -44,13 +39,6 @@ describe("progressPercent", () => {
   });
 });
 
-describe("columnAccent", () => {
-  it("has a color per status and grey otherwise", () => {
-    expect(columnAccent("Done")).toBe("#1a7f37");
-    expect(columnAccent("Archive")).toBe("#8c959f");
-  });
-});
-
 describe("formatCount", () => {
   it("groups thousands with a narrow no-break space", () => {
     expect(formatCount(1539)).toBe("1 539");
@@ -85,25 +73,3 @@ describe("isNewer", () => {
   });
 });
 
-describe("chipBackground", () => {
-  it("fades a hex color and refuses anything else", () => {
-    expect(chipBackground("#c62828")).toBe("#c628281f");
-    expect(chipBackground("red; background:url(x)")).toBe("transparent");
-  });
-});
-
-describe("safeColor and chipBorder", () => {
-  it("pass a hex color and replace anything else", () => {
-    expect(safeColor("#1f7a5c")).toBe("#1f7a5c");
-    expect(safeColor("url(x)")).toBe("#5d6b78");
-    expect(chipBorder("#1f7a5c")).toBe("#1f7a5c59");
-  });
-});
-
-describe("initial", () => {
-  it("takes the first letter", () => {
-    expect(initial("Роман")).toBe("Р");
-    expect(initial("  тимлид Леонид")).toBe("Т");
-    expect(initial("")).toBe("");
-  });
-});

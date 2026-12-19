@@ -5,64 +5,61 @@
 </script>
 
 <header class="top">
-  <a class="brand" href={base}>
-    <span class="mark" aria-hidden="true">M</span>
-    <span>Мастерская <b>Mapus</b></span>
-  </a>
-  <nav aria-label="Разделы">
-    <a href={base} aria-current={section === "board" ? "page" : undefined}>Доска</a>
-  </nav>
+  <div class="wrap">
+    <a class="brand" href={base}>Мастерская <span>Mapus</span></a>
+    <nav aria-label="Разделы">
+      <a href={base} aria-current={section === "board" ? "page" : undefined}>Доска</a>
+    </nav>
+  </div>
 </header>
 
 <style>
   .top {
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .wrap {
     display: flex;
     align-items: center;
-    gap: 24px;
-    padding: 10px 20px;
-    background: var(--brand-deep);
-    color: #fff;
-    flex: none;
+    gap: 40px;
+    height: 64px;
+    max-width: 1760px;
+    margin: 0 auto;
+    padding: 0 var(--gutter);
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: inherit;
+    color: var(--ink);
     text-decoration: none;
-    font-size: 16px;
+    font-size: 15px;
+    font-weight: 500;
     white-space: nowrap;
   }
-  .brand b {
-    font-weight: 700;
-  }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    background: var(--brand);
-    font-weight: 700;
-    font-size: 14px;
+  .brand span {
+    color: var(--ink-3);
+    font-weight: 400;
   }
   nav {
     display: flex;
-    gap: 4px;
+    gap: 28px;
+    align-self: stretch;
   }
   nav a {
-    color: #c9d6e4;
+    display: flex;
+    align-items: center;
+    color: var(--ink-3);
     text-decoration: none;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-weight: 500;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
   }
   nav a:hover {
-    color: #fff;
-    background: rgb(255 255 255 / 8%);
+    color: var(--ink);
   }
   nav a[aria-current="page"] {
-    color: #fff;
-    background: rgb(255 255 255 / 14%);
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  @media (max-width: 720px) {
+    .wrap {
+      gap: 24px;
+    }
   }
 </style>

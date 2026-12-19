@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { columnAccent, formatCount } from "./board";
+  import { formatCount } from "./board";
   import CardView from "./CardView.svelte";
   import { plural } from "./plural";
   import type { Column, LabelDef } from "./types";
@@ -10,7 +10,6 @@
 
 <section class="col" aria-labelledby={id}>
   <header>
-    <span class="dot" style:background-color={columnAccent(column.status)}></span>
     <h2 {id}>{column.title}</h2>
     <span class="count" title="{column.count} {plural(column.count, 'задача', 'задачи', 'задач')}">
       {formatCount(column.count)}
@@ -29,69 +28,43 @@
 
 <style>
   .col {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
     min-width: 0;
-    background: #eaeff5;
-    border: 1px solid #dde5ee;
-    border-radius: 10px;
   }
   header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px 8px;
-    flex: none;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex: none;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
   }
   h2 {
     margin: 0;
     font-size: 14px;
-    font-weight: 700;
-    line-height: 1.25;
+    font-weight: 500;
+    line-height: 1.3;
     overflow-wrap: break-word;
     min-width: 0;
   }
-  @media (max-width: 1500px) {
-    h2 {
-      font-size: 13px;
-    }
-  }
   .count {
-    margin-left: auto;
-    min-width: 24px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: #d6dfe9;
-    color: var(--brand-dark);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 20px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
   }
   .cards {
     list-style: none;
     margin: 0;
-    padding: 2px 8px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    flex: 1;
-    min-height: 0;
-    scrollbar-width: thin;
+    padding: 0;
   }
   .empty {
-    margin: 4px 12px 12px;
+    margin: 18px 0;
     color: var(--faint);
-    font-size: 13px;
+  }
+  @media (max-width: 1100px) {
+    header {
+      position: static;
+    }
   }
 </style>
