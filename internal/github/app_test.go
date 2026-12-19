@@ -210,3 +210,24 @@ func TestGraphQLHTTPError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestGraphQLAnswerTooLarge(t *testing.T) {
+	const limit = 16 << 20 // the bound is 16 MB, not whatever maxAnswer says
+	for _, tc := range []struct {
+		size int
+		ok   bool
+	}{{limit, true}, {limit + 1, false}} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			// Valid JSON padded with spaces to exactly tc.size bytes.
+			head := `{"data":{}}`
+			_, _ = w.Write([]byte(head + strings.Repeat(" ", tc.size-len(head))))
+		}))
+		gql := &GraphQL{URL: srv.URL, HTTP: srv.Client()}
+		var out any
+		err := gql.Do(context.Background(), "q", nil, &out)
+		srv.Close()
+		if (err == nil) != tc.ok {
+			t.Fatalf("answer of %d bytes: err %v", tc.size, err)
+		}
+	}
+}

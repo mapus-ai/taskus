@@ -116,7 +116,6 @@ func Default() Config {
 			Permissions: map[string]string{
 				"issues":                "read",
 				"organization_projects": "read",
-				"contents":              "read",
 			},
 			Timeout: Duration{30 * time.Second},
 		},

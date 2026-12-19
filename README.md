@@ -70,9 +70,15 @@ sudo /opt/sites/taskus-t/stand.sh rollback
 
 **Threat model.** `stand.sh` runs as root and replaces itself from the release
 it deploys, and the release is whatever CI built from `main`. So everything
-merged into `main` becomes root code on buddy at the next deploy: before
-production `main` must be protected (pull requests only, green CI), and the
-actions of the workflow are pinned by commit.
+merged into `main` becomes root code on buddy at the next deploy. Hence:
+
+- `main` is protected: changes land only through a pull request with green
+  `web` and `go` checks and a yes from the reviewer (QA); no force push or
+  deletion, and the rule binds administrators too;
+- the actions of the workflow are pinned by commit;
+- the repository is public: nothing secret goes into the code, pull requests,
+  CI logs or releases. The app key lives only on buddy, tokens are made at
+  run time and never printed.
 
 `stand.sh` takes an installation token of the app narrowed to Contents: read on
 this repository, downloads the release, checks `SHA256SUMS`, builds the runtime

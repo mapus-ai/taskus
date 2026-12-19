@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mapus-ai/taskus/internal/config"
 	"github.com/mapus-ai/taskus/internal/metrics"
+	"github.com/mapus-ai/taskus/internal/server"
 )
 
 // Syncer reloads the whole board on a period. It is the reconciliation of
@@ -54,7 +56,7 @@ func (s *Syncer) Once(ctx context.Context) error {
 	raw, err := s.Source.Fetch(ctx, now)
 	elapsed := time.Since(start)
 	if err != nil {
-		s.Store.Fail(err, now)
+		s.Store.Fail(now)
 		s.Metrics.observe("error", elapsed, raw, nil)
 		s.Logger.Warn("board sync failed", "error", err, "duration_ms", elapsed.Milliseconds())
 		return err
@@ -62,7 +64,7 @@ func (s *Syncer) Once(ctx context.Context) error {
 	snap := Build(raw, s.Cfg, now)
 	before := s.Store.Snapshot()
 	if err := s.Store.Set(snap); err != nil {
-		s.Store.Fail(err, now)
+		s.Store.Fail(now)
 		s.Metrics.observe("error", elapsed, raw, nil)
 		return err
 	}
@@ -70,7 +72,7 @@ func (s *Syncer) Once(ctx context.Context) error {
 	s.Metrics.observe("ok", elapsed, raw, after)
 	changed := before == nil || before.Version != after.Version
 	s.Logger.Info("board synced",
-		"version", after.Version, "changed", changed, "cards", len(raw.Items),
+		"board_version", after.Version, "changed", changed, "cards", len(raw.Items),
 		"graphql_cost", raw.Cost, "graphql_remaining", raw.Remaining,
 		"duration_ms", elapsed.Milliseconds())
 	return nil
@@ -86,12 +88,12 @@ func (s *Syncer) now() time.Time {
 // Routes serves the snapshot at <base>/api/board.
 func Routes(store *Store) func(g *echo.Group) {
 	return func(g *echo.Group) {
-		g.GET("/api/board", func(c echo.Context) error {
+		g.Match(server.ReadMethods, "/api/board", func(c echo.Context) error {
 			body, etag := store.JSON()
 			h := c.Response().Header()
 			h.Set("Cache-Control", "no-cache")
 			if body == nil {
-				h.Set("Retry-After", "10")
+				h.Set("Retry-After", strconv.Itoa(int(firstRetry/time.Second)))
 				return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "board is loading"})
 			}
 			h.Set("ETag", etag)
