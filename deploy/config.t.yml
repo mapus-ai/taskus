@@ -14,7 +14,7 @@ github:
 
 board:
   # No webhook on t: the full reload is the only way changes come in.
-  sync_interval: 60s
+  sync_interval: 45s
 
 quality:
   # Reports come once a day; an hour is enough to see a new one on t.

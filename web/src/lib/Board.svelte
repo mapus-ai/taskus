@@ -6,7 +6,7 @@
 
   // Until the event stream (step 3) the page asks for the board on a period;
   // the server answers 304 while nothing changed.
-  const pollMs = 15_000;
+  const pollMs = 10_000;
   const url = "/workshop/api/board";
 
   let snapshot = $state<Snapshot | null>(null);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from "./board";
+  import RollingNumber from "./RollingNumber.svelte";
   import type { Counters } from "./types";
 
   let { counters }: { counters: Counters } = $props();
@@ -15,7 +15,7 @@
   {#each items as item (item.label)}
     <div>
       <dt>{item.label}</dt>
-      <dd>{formatCount(item.value)}</dd>
+      <dd><RollingNumber value={item.value} /></dd>
     </div>
   {/each}
 </dl>

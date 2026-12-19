@@ -160,7 +160,7 @@ func Default() Config {
 				{Status: "Pickup", Title: "В очереди"},
 				{Status: "In progress", Title: "Выполняются"},
 				{Status: "Ready to deploy", Title: "Готово к выкладке"},
-				{Status: "Done", Title: "В проде"},
+				{Status: "Done", Title: "Недавно выпущено"}, // renamed by the owner 20.12.2026
 			},
 			Labels: []Label{
 				{Name: "bug", Title: "Баг", Color: "#c62828"},

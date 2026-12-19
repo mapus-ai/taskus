@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatCount,
+  digitSlots,
   isNewer,
   isStale,
   issueRef,
@@ -73,3 +74,21 @@ describe("isNewer", () => {
   });
 });
 
+
+describe("digitSlots", () => {
+  it("numbers digits from the right and keys separators by place", () => {
+    expect(digitSlots("1 539")).toEqual([
+      { key: "d3", char: "1", place: 3 },
+      { key: "s3", char: " ", place: -1 },
+      { key: "d2", char: "5", place: 2 },
+      { key: "d1", char: "3", place: 1 },
+      { key: "d0", char: "9", place: 0 },
+    ]);
+  });
+  it("keeps the keys of the low digits when the count grows by an order", () => {
+    const keys = (t: string) => digitSlots(t).map((s) => s.key);
+    expect(keys("99")).toEqual(["d1", "d0"]);
+    expect(keys("100")).toEqual(["d2", "d1", "d0"]);
+    expect(digitSlots("0")).toEqual([{ key: "d0", char: "0", place: 0 }]);
+  });
+});

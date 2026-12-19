@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatCount } from "./board";
+  import RollingNumber from "./RollingNumber.svelte";
   import CardView from "./CardView.svelte";
   import { plural } from "./plural";
   import type { Column, LabelDef } from "./types";
@@ -12,7 +12,7 @@
   <header>
     <h2 {id}>{column.title}</h2>
     <span class="count" title="{column.count} {plural(column.count, 'задача', 'задачи', 'задач')}">
-      {formatCount(column.count)}
+      <RollingNumber value={column.count} />
     </span>
   </header>
   {#if column.cards.length > 0}
