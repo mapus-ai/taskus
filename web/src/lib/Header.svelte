@@ -23,6 +23,7 @@
     </div>
     <nav aria-label="Разделы">
       <a href={base} aria-current={section === "board" ? "page" : undefined}>Доска</a>
+      <a href="{base}/quality" aria-current={section === "quality" ? "page" : undefined}>Качество</a>
     </nav>
   </div>
 </header>
