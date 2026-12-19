@@ -127,7 +127,9 @@ compose() {
 }
 
 current_sha() {
-  [[ -L $STAND_DIR/current ]] && basename "$(readlink "$STAND_DIR/current")" || true
+  if [[ -L $STAND_DIR/current ]]; then
+    basename "$(readlink "$STAND_DIR/current")"
+  fi
 }
 
 wait_healthy() {
@@ -168,7 +170,9 @@ prune() {
   local keep cur prev dir sha
   cur=$(current_sha)
   prev=$(cat "$STAND_DIR/previous" 2>/dev/null || true)
-  keep=$(ls -1t "$STAND_DIR/releases" | head -n "$KEEP_RELEASES")
+  # Newest first by mtime; awk reads everything, so no SIGPIPE under pipefail.
+  keep=$(find "$STAND_DIR/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' |
+    sort -rn | awk -v n="$KEEP_RELEASES" 'NR <= n { print $2 }')
   for dir in "$STAND_DIR"/releases/*/; do
     sha=$(basename "$dir")
     [[ $sha == "$cur" || $sha == "$prev" ]] && continue
