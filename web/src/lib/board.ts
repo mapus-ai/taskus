@@ -36,6 +36,29 @@ export function formatCount(n: number): string {
   return new Intl.NumberFormat("ru-RU").format(n).replace(/\s/g, " ");
 }
 
+// A slot of a drawn count: a digit with its place from the right (0 for
+// units), or a group separator (place -1). Keys follow the place, so a digit
+// keeps its slot when the count grows by an order.
+export interface DigitSlot {
+  key: string;
+  char: string;
+  place: number;
+}
+
+export function digitSlots(text: string): DigitSlot[] {
+  const slots: DigitSlot[] = [];
+  let place = 0;
+  for (const char of [...text].reverse()) {
+    if (char >= "0" && char <= "9") {
+      slots.push({ key: `d${place}`, char, place });
+      place++;
+    } else {
+      slots.push({ key: `s${place}`, char, place: -1 });
+    }
+  }
+  return slots.reverse();
+}
+
 // The board is stale when the last good load is older than this.
 export const staleAfterMs = 5 * 60 * 1000;
 
