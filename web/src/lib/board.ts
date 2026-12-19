@@ -1,0 +1,57 @@
+import type { Progress, Ref, Snapshot } from "./types";
+
+export type PriorityKey = "urgent" | "high" | "medium" | "low";
+
+export interface PriorityInfo {
+  key: PriorityKey;
+  label: string;
+}
+
+const priorities: Record<string, PriorityInfo> = {
+  Urgent: { key: "urgent", label: "срочный" },
+  High: { key: "high", label: "высокий" },
+  Medium: { key: "medium", label: "средний" },
+  Low: { key: "low", label: "низкий" },
+};
+
+// An unknown value of the organization field reads as Medium, like a card
+// without a priority (the default of the board).
+export function priorityInfo(value: string): PriorityInfo {
+  return priorities[value] ?? { key: "medium", label: "средний" };
+}
+
+// "#3287" for the main repository, "datus#250" for another one.
+export function issueRef(ref: Ref): string {
+  return `${ref.repo ?? ""}#${ref.number}`;
+}
+
+// Share of closed sub-issues, 0..100.
+export function progressPercent(p: Progress): number {
+  if (p.total <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 100)));
+}
+
+// 1539 -> "1 539" with a narrow no-break space, as Russian typography wants.
+export function formatCount(n: number): string {
+  return new Intl.NumberFormat("ru-RU").format(n).replace(/\s/g, " ");
+}
+
+// The board is stale when the last good load is older than this.
+export const staleAfterMs = 5 * 60 * 1000;
+
+export function isStale(loadedAt: string, now: Date): boolean {
+  const t = Date.parse(loadedAt);
+  return Number.isNaN(t) || now.getTime() - t > staleAfterMs;
+}
+
+export function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
+// A new answer replaces the shown board only when something changed: the
+// version (content) or the load time (freshness).
+export function isNewer(shown: Snapshot | null, next: Snapshot): boolean {
+  return shown === null || shown.version !== next.version || shown.loaded_at !== next.loaded_at;
+}
