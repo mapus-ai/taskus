@@ -127,6 +127,7 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Board.PrivateLabels = []string{`a"b`} },
 		func(c *Config) { c.Board.PrivateLabels = []string{"a,b"} },
 		func(c *Config) { c.Board.PrivateLabels = []string{""} },
+		func(c *Config) { c.Stand, c.Board.PrivateLabels = "prod", nil },
 		func(c *Config) { c.Board.Columns = append(c.Board.Columns, Column{Status: "Todo", Title: "x"}) },
 		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
 		func(c *Config) { c.Quality.Repo = "" },
@@ -200,5 +201,18 @@ func TestQualityDefaults(t *testing.T) {
 	c.Quality = Quality{SourceDir: "/tmp/reports", SyncInterval: Duration{time.Minute}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Off prod an empty list is allowed (a development board without secrets).
+func TestEmptyPrivateLabelsOffProd(t *testing.T) {
+	c := Default()
+	c.Board.PrivateLabels = nil
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.Stand = "prod"
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "private_labels") {
+		t.Fatalf("prod with no private labels: %v", err)
 	}
 }

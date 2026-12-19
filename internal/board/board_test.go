@@ -519,3 +519,52 @@ func TestPrivateCardsLeave(t *testing.T) {
 		t.Error("no labels, no filter")
 	}
 }
+
+// «шаг #N» does not name a private parent; a cut label list of the parent
+// counts as private too.
+func TestPrivateParentIsNotNamed(t *testing.T) {
+	cfg := config.Default().Board
+	parentOf := func(change func(*labelPage)) *Ref {
+		t.Helper()
+		raw := fixtureRaw(t)
+		for i := range raw.Items {
+			if it := raw.Items[i].Content; it != nil && it.Number == 3287 && it.Parent != nil && change != nil {
+				change(&it.Parent.Labels)
+			}
+		}
+		for _, col := range Build(raw, cfg, now).Columns {
+			for _, c := range col.Cards {
+				if c.Number == 3287 {
+					return c.Parent
+				}
+			}
+		}
+		t.Fatal("no #3287 on the board")
+		return nil
+	}
+	if p := parentOf(nil); p == nil || p.Number != 3286 {
+		t.Fatalf("#3287 is a step of #3286 in the fixture: %+v", p)
+	}
+	add := func(name string) func(*labelPage) {
+		return func(l *labelPage) {
+			l.Nodes = append(l.Nodes, struct {
+				Name string `json:"name"`
+			}{Name: name})
+		}
+	}
+	for name, change := range map[string]func(*labelPage){
+		"finance":  add("finance"),
+		"Private":  add("Private"),
+		"cut list": func(l *labelPage) { l.PageInfo.HasNextPage = true },
+	} {
+		if p := parentOf(change); p != nil {
+			t.Errorf("%s: the parent is named: %+v", name, p)
+		}
+	}
+	if p := parentOf(add("bug")); p == nil {
+		t.Error("an open parent must stay")
+	}
+	if !strings.Contains(visibleQuery, "parent { number repository { nameWithOwner } labels(first: 100) { pageInfo { hasNextPage } nodes { name } } }") {
+		t.Fatal("the query must read the labels of the parent with pageInfo")
+	}
+}

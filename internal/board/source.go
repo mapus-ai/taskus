@@ -64,15 +64,9 @@ type rawIssue struct {
 		Repository struct {
 			NameWithOwner string `json:"nameWithOwner"`
 		} `json:"repository"`
+		Labels labelPage `json:"labels"`
 	} `json:"parent"`
-	Labels struct {
-		PageInfo struct {
-			HasNextPage bool `json:"hasNextPage"`
-		} `json:"pageInfo"`
-		Nodes []struct {
-			Name string `json:"name"`
-		} `json:"nodes"`
-	} `json:"labels"`
+	Labels           labelPage `json:"labels"`
 	IssueFieldValues struct {
 		Nodes []struct {
 			Name  string `json:"name"`
@@ -108,7 +102,7 @@ const visibleQuery = `query($org: String!, $number: Int!, $filter: String!, $cur
             number title state stateReason closedAt
             repository { nameWithOwner }
             subIssuesSummary { total completed }
-            parent { number repository { nameWithOwner } }
+            parent { number repository { nameWithOwner } labels(first: 100) { pageInfo { hasNextPage } nodes { name } } }
             labels(first: 100) { pageInfo { hasNextPage } nodes { name } }
             issueFieldValues(first: 10) { nodes {
               ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
@@ -167,6 +161,16 @@ type closedAnswer struct {
 			} `json:"recent"`
 		} `json:"projectV2"`
 	} `json:"organization"`
+}
+
+// labelPage is the first page of the labels of an issue.
+type labelPage struct {
+	PageInfo struct {
+		HasNextPage bool `json:"hasNextPage"`
+	} `json:"pageInfo"`
+	Nodes []struct {
+		Name string `json:"name"`
+	} `json:"nodes"`
 }
 
 // Querier runs one GraphQL query; github.GraphQL is the real one.

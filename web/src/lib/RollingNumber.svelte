@@ -10,12 +10,12 @@
 
   let { value }: { value: number } = $props();
 
-  // Direction of the last change: read by the transitions of this update.
-  let last = untrack(() => value);
-  const up = $derived.by(() => {
-    const grows = value >= last;
-    last = value;
-    return grows;
+  // The value the digits show before this update: kept after each render,
+  // so the transitions of an update compare the new value with it.
+  let shown = $state(untrack(() => value));
+  const up = $derived(value >= shown);
+  $effect(() => {
+    shown = value;
   });
   const text = $derived(formatCount(value));
   const slots = $derived(digitSlots(text));

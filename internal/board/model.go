@@ -133,7 +133,8 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 	if item.Who != nil {
 		card.Assignee = item.Who.Name
 	}
-	if is.Parent != nil {
+	// A private parent is not named either: «шаг #N» would point at it.
+	if is.Parent != nil && !privateLabels(is.Parent.Labels, cfg) {
 		card.Parent = &Ref{Number: is.Parent.Number, Repo: shortRepo(is.Parent.Repository.NameWithOwner, cfg.Repo)}
 	}
 	if s := is.SubIssuesSummary; s.Total > 0 {
@@ -166,13 +167,17 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 // the labels; this is the second check. A label list cut at the page size
 // may hide such a label, so that card is private too.
 func private(is *rawIssue, cfg config.Board) bool {
+	return privateLabels(is.Labels, cfg)
+}
+
+func privateLabels(labels labelPage, cfg config.Board) bool {
 	if len(cfg.PrivateLabels) == 0 {
 		return false
 	}
-	if is.Labels.PageInfo.HasNextPage {
+	if labels.PageInfo.HasNextPage {
 		return true
 	}
-	for _, l := range is.Labels.Nodes {
+	for _, l := range labels.Nodes {
 		for _, p := range cfg.PrivateLabels {
 			if strings.EqualFold(l.Name, p) {
 				return true
