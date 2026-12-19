@@ -10,6 +10,11 @@ linters:
     - noctx
     - unconvert
     - usestdlibvars
+  exclusions:
+    rules:
+      # Tests build requests with httptest and read fixture paths.
+      - path: _test\.go
+        linters: [noctx, gosec]
   settings:
     gosec:
       excludes:
