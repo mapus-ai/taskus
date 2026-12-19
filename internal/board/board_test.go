@@ -568,3 +568,50 @@ func TestPrivateParentIsNotNamed(t *testing.T) {
 		t.Fatal("the query must read the labels of the parent with pageInfo")
 	}
 }
+
+// The done counters are read at most every CountersEvery; between reads the
+// cached closings are served (the windows still slide on now).
+func TestCountersEvery(t *testing.T) {
+	q := newPagesQuerier(t)
+	src := &GitHubSource{Q: q, Cfg: config.Default().Board, CountersEvery: 5 * time.Minute}
+	closedReads := func() int {
+		n := 0
+		for _, v := range q.vars {
+			if _, ok := v["recent"]; ok {
+				n++
+			}
+		}
+		return n
+	}
+	first, err := src.Fetch(context.Background(), now)
+	if err != nil || closedReads() != 2 {
+		t.Fatalf("first fetch: %v, closed pages %d", err, closedReads())
+	}
+	for _, at := range []time.Duration{time.Minute, 5*time.Minute - time.Second} {
+		raw, err := src.Fetch(context.Background(), now.Add(at))
+		if err != nil || closedReads() != 2 {
+			t.Fatalf("+%s: %v, closed pages %d", at, err, closedReads())
+		}
+		if raw.DoneTotal != first.DoneTotal || len(raw.RecentClosed) != len(first.RecentClosed) || len(raw.Items) != len(first.Items) {
+			t.Fatalf("+%s: cached counters differ", at)
+		}
+	}
+	if _, err := src.Fetch(context.Background(), now.Add(5*time.Minute)); err != nil || closedReads() != 4 {
+		t.Fatalf("+5m: the counters are due: %v, closed pages %d", err, closedReads())
+	}
+	// A clock that went back reads them again rather than trust the cache.
+	if _, err := src.Fetch(context.Background(), now); err != nil || closedReads() != 6 {
+		t.Fatalf("clock back: closed pages %d", closedReads())
+	}
+	// Zero interval: every fetch reads them.
+	src = &GitHubSource{Q: q, Cfg: config.Default().Board}
+	before := closedReads()
+	for range 2 {
+		if _, err := src.Fetch(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if closedReads() != before+4 {
+		t.Fatalf("zero interval: %d closed pages, want %d", closedReads(), before+4)
+	}
+}

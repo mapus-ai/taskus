@@ -94,3 +94,20 @@ runner never connects to the server; there is no compiler on the server.
 
 nginx sends `/workshop` of the site to the container; its config lives in the
 Mapus repository (`deploy/ansible/roles/nginx_buddy`).
+
+**A new stand** (prod is `/opt/sites/taskus`): the directory `root:root 0750`,
+`.env` from `deploy/stand.env.example` with the stand's values (`root 0600`),
+and `stand.sh` taken once from the release (`deploy.tar.gz`); after that every
+`stand.sh deploy` replaces itself. The key is copied by `stand.sh` into
+`secrets/` of the stand (uid of the container, `0600`) and mounted read only.
+nginx is configured in the Mapus repository; the stand answers on its
+loopback port before that.
+
+**GraphQL budget.** The installation has 5000 points an hour for both
+stands. A reload of the board costs 3 points per 100 cards (18 at 574
+cards); the done counters cost 8 more and are read at most every
+`board.counters_interval` (5 min). With t at 45 s and prod at 60 s:
+t ≈ 61 × 18 + 12 × 8 ≈ 1190 (24 %), prod ≈ 49 × 18 + 12 × 8 ≈ 970 (19 %),
+together ≈ 43 % — under the half kept free for everything else. Another
+100 cards add 3 points a reload. The quality reports are read through REST,
+not GraphQL.

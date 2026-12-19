@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mapus-ai/taskus/internal/config"
@@ -182,10 +183,27 @@ type Querier interface {
 type GitHubSource struct {
 	Q   Querier
 	Cfg config.Board
+	// CountersEvery bounds how often the done counters are read again: they
+	// cost as much as the cards (pages of recent closings) and change
+	// slowly. The windows still slide on every sync; a new closing shows
+	// within CountersEvery. Zero reads them every time.
+	CountersEvery time.Duration
+
+	mu       sync.Mutex
+	counters *closedRead
 }
 
-// Fetch reads all visible cards, then the counters.
+// closedRead is the last read of the done counters.
+type closedRead struct {
+	at        time.Time
+	doneTotal int
+	recent    []time.Time
+}
+
+// Fetch reads all visible cards, then the counters when they are due.
 func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var raw Raw
 	statuses := make([]string, 0, len(s.Cfg.Columns))
 	for _, c := range s.Cfg.Columns {
@@ -217,6 +235,10 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 		vars["cursor"] = items.PageInfo.EndCursor
 	}
 
+	if c := s.counters; c != nil && s.CountersEvery > 0 && now.Sub(c.at) >= 0 && now.Sub(c.at) < s.CountersEvery {
+		raw.DoneTotal, raw.RecentClosed = c.doneTotal, c.recent
+		return raw, nil
+	}
 	done := StatusFilter(s.Cfg.StatusField, s.Cfg.DoneStatuses) + " is:closed reason:completed" +
 		ExcludeLabels(s.Cfg.PrivateLabels)
 	since := now.UTC().AddDate(0, 0, -counterWindowDays).Format(time.DateOnly)
@@ -249,6 +271,7 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 		}
 		vars["cursor"] = p.Recent.PageInfo.EndCursor
 	}
+	s.counters = &closedRead{at: now, doneTotal: raw.DoneTotal, recent: raw.RecentClosed}
 	return raw, nil
 }
 

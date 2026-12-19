@@ -124,6 +124,7 @@ func TestValidate(t *testing.T) {
 		},
 		func(c *Config) { c.Board.SyncInterval = Duration{time.Second} },
 		func(c *Config) { c.Board.Columns = nil },
+		func(c *Config) { c.Board.CountersInterval = Duration{-time.Second} },
 		func(c *Config) { c.Board.PrivateLabels = []string{`a"b`} },
 		func(c *Config) { c.Board.PrivateLabels = []string{"a,b"} },
 		func(c *Config) { c.Board.PrivateLabels = []string{""} },
