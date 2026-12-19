@@ -103,7 +103,7 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 			continue // drafts and pull requests are not tasks
 		}
 		col, ok := index[item.Status.Name]
-		if !ok || seen[item.ID] {
+		if !ok || seen[item.ID] || private(item.Content, cfg) {
 			continue
 		}
 		seen[item.ID] = true
@@ -160,6 +160,26 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 		card.Labels = nil
 	}
 	return card
+}
+
+// private is a card that never leaves the process. The query already drops
+// the labels; this is the second check. A label list cut at the page size
+// may hide such a label, so that card is private too.
+func private(is *rawIssue, cfg config.Board) bool {
+	if len(cfg.PrivateLabels) == 0 {
+		return false
+	}
+	if is.Labels.PageInfo.HasNextPage {
+		return true
+	}
+	for _, l := range is.Labels.Nodes {
+		for _, p := range cfg.PrivateLabels {
+			if strings.EqualFold(l.Name, p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // shortRepo is the repository name for display, empty for the main one.
