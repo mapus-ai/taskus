@@ -5,3 +5,13 @@ metrics_listen: ":9090"
 base_path: /workshop
 noindex: true
 log_level: info
+
+github:
+  app_id: 6302938
+  installation_id: 194985216
+  # stand.sh copies /etc/taskus/github-app.pem here (600, uid of the container).
+  private_key_file: /run/secrets/github-app.pem
+
+board:
+  # No webhook on t: the full reload is the only way changes come in.
+  sync_interval: 60s

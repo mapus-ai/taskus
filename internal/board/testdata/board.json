@@ -1,0 +1,458 @@
+{
+ "visible": [
+  {
+   "rateLimit": {
+    "cost": 2,
+    "remaining": 4990,
+    "limit": 5000,
+    "resetAt": "2026-12-19T21:00:00Z"
+   },
+   "organization": {
+    "projectV2": {
+     "items": {
+      "pageInfo": {
+       "hasNextPage": true,
+       "endCursor": "c1"
+      },
+      "nodes": [
+       {
+        "id": "PVTI_1",
+        "status": {
+         "name": "Todo"
+        },
+        "who": {
+         "name": "Роман"
+        },
+        "content": {
+         "__typename": "Issue",
+         "number": 3287,
+         "title": "taskus: каркас",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 5,
+          "completed": 2
+         },
+         "parent": {
+          "number": 3286,
+          "repository": {
+           "nameWithOwner": "mapus-ai/mapus"
+          }
+         },
+         "labels": {
+          "nodes": [
+           {
+            "name": "service:mapus"
+           },
+           {
+            "name": "has-plan"
+           },
+           {
+            "name": "bug"
+           },
+           {
+            "name": "idea"
+           }
+          ]
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {
+            "name": "High",
+            "field": {
+             "name": "Priority"
+            }
+           },
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_2",
+        "status": {
+         "name": "Ready"
+        },
+        "who": null,
+        "content": {
+         "__typename": "Issue",
+         "number": 3301,
+         "title": "Уязвимость входа",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": [
+           {
+            "name": "bug"
+           },
+           {
+            "name": "taskus:hidden"
+           }
+          ]
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {
+            "name": "Urgent",
+            "field": {
+             "name": "Priority"
+            }
+           },
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_3",
+        "status": {
+         "name": "In progress"
+        },
+        "who": {
+         "name": "Тимлид Леонид"
+        },
+        "content": {
+         "__typename": "Issue",
+         "number": 3288,
+         "title": "taskus: доска",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": [
+           {
+            "name": "service:taskus"
+           }
+          ]
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_4",
+        "status": {
+         "name": "Todo"
+        },
+        "who": null,
+        "content": {
+         "__typename": "DraftIssue",
+         "title": "черновик"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "rateLimit": {
+    "cost": 2,
+    "remaining": 4990,
+    "limit": 5000,
+    "resetAt": "2026-12-19T21:00:00Z"
+   },
+   "organization": {
+    "projectV2": {
+     "items": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "id": "PVTI_5",
+        "status": {
+         "name": "Done"
+        },
+        "who": null,
+        "content": {
+         "__typename": "Issue",
+         "number": 3176,
+         "title": "500 на /api/geo/osm",
+         "state": "CLOSED",
+         "stateReason": "COMPLETED",
+         "closedAt": "2026-12-19T18:00:00Z",
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": [
+           {
+            "name": "service:datus"
+           }
+          ]
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {
+            "name": "Low",
+            "field": {
+             "name": "Priority"
+            }
+           },
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_6",
+        "status": {
+         "name": "Pickup"
+        },
+        "who": {
+         "name": "Марина"
+        },
+        "content": {
+         "__typename": "Issue",
+         "number": 250,
+         "title": "районы",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/datus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": []
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {
+            "name": "Medium",
+            "field": {
+             "name": "Priority"
+            }
+           },
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_7",
+        "status": {
+         "name": "Archive"
+        },
+        "who": null,
+        "content": {
+         "__typename": "Issue",
+         "number": 1,
+         "title": "старое",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": []
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_1",
+        "status": {
+         "name": "Todo"
+        },
+        "who": {
+         "name": "Роман"
+        },
+        "content": {
+         "__typename": "Issue",
+         "number": 3287,
+         "title": "дубль",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": []
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_8",
+        "status": null,
+        "who": null,
+        "content": {
+         "__typename": "Issue",
+         "number": 2,
+         "title": "без статуса",
+         "state": "OPEN",
+         "stateReason": null,
+         "closedAt": null,
+         "repository": {
+          "nameWithOwner": "mapus-ai/mapus"
+         },
+         "subIssuesSummary": {
+          "total": 0,
+          "completed": 0
+         },
+         "parent": null,
+         "labels": {
+          "nodes": []
+         },
+         "issueFieldValues": {
+          "nodes": [
+           {}
+          ]
+         }
+        }
+       },
+       {
+        "id": "PVTI_9",
+        "status": {
+         "name": "Todo"
+        },
+        "who": null,
+        "content": null
+       }
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "closed": [
+  {
+   "rateLimit": {
+    "cost": 1,
+    "remaining": 4980,
+    "limit": 5000,
+    "resetAt": "2026-12-19T21:00:00Z"
+   },
+   "organization": {
+    "projectV2": {
+     "done": {
+      "totalCount": 1538
+     },
+     "recent": {
+      "pageInfo": {
+       "hasNextPage": true,
+       "endCursor": "k1"
+      },
+      "nodes": [
+       {
+        "content": {
+         "closedAt": "2026-12-19T20:00:00Z"
+        }
+       },
+       {
+        "content": {
+         "closedAt": "2026-12-18T21:00:01Z"
+        }
+       },
+       {
+        "content": {
+         "closedAt": "2026-12-18T20:59:59Z"
+        }
+       },
+       {
+        "content": {}
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "rateLimit": {
+    "cost": 1,
+    "remaining": 4980,
+    "limit": 5000,
+    "resetAt": "2026-12-19T21:00:00Z"
+   },
+   "organization": {
+    "projectV2": {
+     "done": {
+      "totalCount": 1538
+     },
+     "recent": {
+      "pageInfo": {
+       "hasNextPage": false,
+       "endCursor": null
+      },
+      "nodes": [
+       {
+        "content": {
+         "closedAt": "2026-12-13T21:00:00Z"
+        }
+       },
+       {
+        "content": {
+         "closedAt": "2026-11-20T21:00:00Z"
+        }
+       },
+       {
+        "content": {
+         "closedAt": "2026-11-19T20:00:00Z"
+        }
+       },
+       {
+        "content": {}
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}
