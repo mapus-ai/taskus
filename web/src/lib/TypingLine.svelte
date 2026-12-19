@@ -114,12 +114,12 @@
   .typing {
     margin: 0 0 36px;
   }
-  /* Three rows of typed text, bottom-aligned: the stack stands on the floor
-     and grows upward past the top edge, so the live line is always the one at
-     the bottom whatever wraps above it. */
+  /* Two rows (the owner, 20.12.2026): the last typed line above the live one.
+     The stack stands on the floor and grows upward past the top edge, so the
+     live line is always the one at the bottom whatever wraps above it. */
   .window {
     position: relative;
-    height: 4.5em;
+    height: 3em;
     overflow: hidden;
     font-size: 15px;
     line-height: 1.5;
