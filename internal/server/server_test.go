@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/prometheus/client_golang/prometheus"
@@ -157,5 +158,54 @@ func TestBodyLimit(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized body: %d", rec.Code)
+	}
+}
+
+// The policy text itself is the contract: a weaker constant must fail here.
+func TestContentSecurityPolicyText(t *testing.T) {
+	const want = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
+		"frame-ancestors 'none'; object-src 'none'"
+	if ContentSecurityPolicy != want {
+		t.Fatalf("CSP changed:\n got %q\nwant %q", ContentSecurityPolicy, want)
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	e := newTestServer(t, built, false)
+	hit := func(ip string) int {
+		req := httptest.NewRequest(http.MethodGet, "/workshop/healthz", nil)
+		req.RemoteAddr = ip + ":1234"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range 60 {
+		if code := hit("192.0.2.1"); code != http.StatusOK {
+			t.Fatalf("request %d within the burst of 60: %d", i+1, code)
+		}
+	}
+	limited := 0
+	for range 40 {
+		if hit("192.0.2.1") == http.StatusTooManyRequests {
+			limited++
+		}
+	}
+	// 20 rps refills at most a few tokens while the loop runs.
+	if limited < 30 {
+		t.Fatalf("only %d of 40 requests over the burst were limited", limited)
+	}
+	// After 100 ms a 20 rps bucket holds about two tokens, not a burst.
+	time.Sleep(100 * time.Millisecond)
+	passed := 0
+	for range 10 {
+		if hit("192.0.2.1") == http.StatusOK {
+			passed++
+		}
+	}
+	if passed > 5 {
+		t.Fatalf("%d of 10 requests passed 100 ms after the limit: refill is faster than 20 rps", passed)
+	}
+	if code := hit("192.0.2.2"); code != http.StatusOK {
+		t.Fatalf("another client is limited too: %d", code)
 	}
 }
