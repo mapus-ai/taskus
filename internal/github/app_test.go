@@ -231,3 +231,33 @@ func TestGraphQLAnswerTooLarge(t *testing.T) {
 		}
 	}
 }
+
+// The transport keeps the caller's Accept (a file as raw) and sets JSON
+// only when the caller has none. t on 19.12.2026 read every report as JSON
+// because the transport overwrote it.
+func TestTransportKeepsAccept(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	fake := &fakeGitHub{expires: now.Add(time.Hour)}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+	var got []string
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("Accept"))
+	}))
+	defer echo.Close()
+	client := &http.Client{Transport: &Transport{App: newTestApp(t, srv, &now), Base: echo.Client().Transport}}
+	for _, accept := range []string{"application/vnd.github.raw", ""} {
+		req, _ := http.NewRequest(http.MethodGet, echo.URL+"/repos/a/b/git/blobs/x", nil)
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	if len(got) != 2 || got[0] != "application/vnd.github.raw" || got[1] != "application/vnd.github+json" {
+		t.Fatalf("Accept sent: %q", got)
+	}
+}
