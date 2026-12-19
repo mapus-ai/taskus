@@ -189,7 +189,7 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 	}
 	vars := map[string]any{
 		"org": s.Cfg.Org, "number": s.Cfg.Project,
-		"filter": StatusFilter(s.Cfg.StatusField, statuses) + ExcludeLabel(s.Cfg.PrivateLabel),
+		"filter": StatusFilter(s.Cfg.StatusField, statuses) + ExcludeLabels(s.Cfg.PrivateLabels),
 		"status": s.Cfg.StatusField, "who": s.Cfg.AssigneeField,
 	}
 	for page := 0; ; page++ {
@@ -214,7 +214,7 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 	}
 
 	done := StatusFilter(s.Cfg.StatusField, s.Cfg.DoneStatuses) + " is:closed reason:completed" +
-		ExcludeLabel(s.Cfg.PrivateLabel)
+		ExcludeLabels(s.Cfg.PrivateLabels)
 	since := now.UTC().AddDate(0, 0, -counterWindowDays).Format(time.DateOnly)
 	vars = map[string]any{
 		"org": s.Cfg.Org, "number": s.Cfg.Project,
@@ -261,14 +261,16 @@ func StatusFilter(field string, values []string) string {
 	return strings.ToLower(strings.ReplaceAll(field, " ", "-")) + ":" + strings.Join(quoted, ",")
 }
 
-// ExcludeLabel is the filter ` -label:"name"` that drops cards with the
-// label; empty for no label. Checked on project 2 (20.12.2026): Todo 210 =
-// 125 without bug + 85 with it.
-func ExcludeLabel(name string) string {
-	if name == "" {
-		return ""
+// ExcludeLabels is the filter ` -label:"a" -label:"b"` that drops cards with
+// any of the labels; empty for none. Checked on project 2 (20.12.2026):
+// Todo 210 = 125 without bug + 85 with it, and both negations together
+// leave 124 = 210 - 85 bug - 1 has-plan (none has both).
+func ExcludeLabels(names []string) string {
+	var b strings.Builder
+	for _, name := range names {
+		b.WriteString(` -label:"` + name + `"`)
 	}
-	return ` -label:"` + name + `"`
+	return b.String()
 }
 
 // FileSource replays recorded GraphQL answers: `{"visible": [answer...],

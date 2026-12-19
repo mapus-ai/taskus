@@ -179,7 +179,7 @@ func TestGitHubSourcePaginates(t *testing.T) {
 		t.Fatalf("want 4 queries, got %d", len(q.vars))
 	}
 	first := q.vars[0]
-	if first["filter"] != `status:Todo,Ready,Pickup,"In progress","Ready to deploy",Done -label:"private"` ||
+	if first["filter"] != `status:Todo,Ready,Pickup,"In progress","Ready to deploy",Done -label:"private" -label:"finance"` ||
 		first["status"] != "Status" || first["who"] != "Исполнитель" || first["org"] != "mapus-ai" || first["number"] != 2 {
 		t.Fatalf("visible vars %v", first)
 	}
@@ -189,8 +189,8 @@ func TestGitHubSourcePaginates(t *testing.T) {
 	if q.vars[1]["cursor"] != "c1" || q.vars[3]["cursor"] != "k1" {
 		t.Fatalf("cursors %v %v", q.vars[1], q.vars[3])
 	}
-	if q.vars[2]["done"] != `status:Done,Archive is:closed reason:completed -label:"private"` ||
-		q.vars[2]["recent"] != `status:Done,Archive is:closed reason:completed -label:"private" closed:>=2026-11-18` {
+	if q.vars[2]["done"] != `status:Done,Archive is:closed reason:completed -label:"private" -label:"finance"` ||
+		q.vars[2]["recent"] != `status:Done,Archive is:closed reason:completed -label:"private" -label:"finance" closed:>=2026-11-18` {
 		t.Fatalf("closed vars %v", q.vars[2])
 	}
 }
@@ -515,8 +515,7 @@ func TestPrivateCardsLeave(t *testing.T) {
 	if _, ok := find(Build(raw, cfg, now), 3176); !ok {
 		t.Error("a label that only starts with private must not drop the card")
 	}
-	cfg.PrivateLabel = ""
-	if ExcludeLabel(cfg.PrivateLabel) != "" {
-		t.Error("no label, no filter")
+	if ExcludeLabels(nil) != "" {
+		t.Error("no labels, no filter")
 	}
 }

@@ -163,18 +163,20 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 }
 
 // private is a card that never leaves the process. The query already drops
-// the label; this is the second check. A label list cut at the page size
-// may hide the label, so such a card is private too.
+// the labels; this is the second check. A label list cut at the page size
+// may hide such a label, so that card is private too.
 func private(is *rawIssue, cfg config.Board) bool {
-	if cfg.PrivateLabel == "" {
+	if len(cfg.PrivateLabels) == 0 {
 		return false
 	}
 	if is.Labels.PageInfo.HasNextPage {
 		return true
 	}
 	for _, l := range is.Labels.Nodes {
-		if strings.EqualFold(l.Name, cfg.PrivateLabel) {
-			return true
+		for _, p := range cfg.PrivateLabels {
+			if strings.EqualFold(l.Name, p) {
+				return true
+			}
 		}
 	}
 	return false

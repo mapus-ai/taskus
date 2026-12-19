@@ -77,9 +77,9 @@ type Board struct {
 	// HiddenLabel hides the title (and labels) of a card; number and
 	// priority stay.
 	HiddenLabel string `yaml:"hidden_label"`
-	// PrivateLabel keeps a card off the workshop altogether: not on the
+	// PrivateLabels keep a card off the workshop altogether: not on the
 	// board, not in the column counts, not in the done counters.
-	PrivateLabel string `yaml:"private_label"`
+	PrivateLabels []string `yaml:"private_labels"`
 	// DoneStatuses count as done when the issue is closed as completed.
 	DoneStatuses []string `yaml:"done_statuses"`
 	// Columns are the visible statuses in order; any other status is off
@@ -132,8 +132,9 @@ func Default() Config {
 			PriorityField:   "Priority",
 			DefaultPriority: "Medium",
 			HiddenLabel:     "taskus:hidden",
-			PrivateLabel:    "private",
-			DoneStatuses:    []string{"Done", "Archive"},
+			// The owner's words of 20.12.2026.
+			PrivateLabels: []string{"private", "finance"},
+			DoneStatuses:  []string{"Done", "Archive"},
 			// The owner's words of 19.12.2026 (plan 3286, "Требования").
 			Columns: []Column{
 				{Status: "Todo", Title: "Бэклог"},
@@ -230,8 +231,10 @@ func (b Board) validate() []error {
 	if b.StatusField == "" || b.PriorityField == "" {
 		errs = append(errs, errors.New("board: status_field and priority_field are required"))
 	}
-	if strings.ContainsAny(b.PrivateLabel, "\",") {
-		errs = append(errs, fmt.Errorf("board: private_label %q must not hold a quote or a comma", b.PrivateLabel))
+	for _, l := range b.PrivateLabels {
+		if l == "" || strings.ContainsAny(l, "\",") {
+			errs = append(errs, fmt.Errorf("board: private label %q must be non-empty, without a quote or a comma", l))
+		}
 	}
 	if len(b.Columns) == 0 {
 		errs = append(errs, errors.New("board: no columns"))
