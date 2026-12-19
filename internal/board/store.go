@@ -1,0 +1,94 @@
+package board
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"sync"
+	"time"
+)
+
+// Store holds the latest snapshot and its JSON, ready to serve.
+type Store struct {
+	mu      sync.RWMutex
+	snap    *Snapshot
+	content []byte // JSON of the snapshot without version and time
+	body    []byte // JSON served to the page
+	etag    string
+	lastErr string
+	errAt   time.Time
+}
+
+// Set stores a fresh build. The version grows only when the content changed;
+// the load time is updated every time.
+func (s *Store) Set(snap Snapshot) error {
+	content, err := json.Marshal(struct {
+		Counters Counters   `json:"counters"`
+		Columns  []Column   `json:"columns"`
+		Labels   []LabelDef `json:"labels"`
+	}{snap.Counters, snap.Columns, snap.Labels})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snap.Version = 1
+	if s.snap != nil {
+		snap.Version = s.snap.Version
+		if !bytes.Equal(content, s.content) {
+			snap.Version++
+		}
+	}
+	body, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(body)
+	s.snap, s.content, s.body = &snap, content, body
+	s.etag = `"` + hex.EncodeToString(sum[:12]) + `"`
+	s.lastErr, s.errAt = "", time.Time{}
+	return nil
+}
+
+// Fail records a failed reload; the last good snapshot stays.
+func (s *Store) Fail(err error, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastErr, s.errAt = err.Error(), at
+}
+
+// JSON is the served body and its ETag; nil before the first load.
+func (s *Store) JSON() (body []byte, etag string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.body, s.etag
+}
+
+// Snapshot is the latest snapshot; nil before the first load.
+func (s *Store) Snapshot() *Snapshot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.snap
+}
+
+// Health is the part of /healthz about the board.
+func (s *Store) Health() map[string]any {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	h := map[string]any{"board_loaded": s.snap != nil}
+	if s.snap != nil {
+		cards := 0
+		for _, c := range s.snap.Columns {
+			cards += c.Count
+		}
+		h["board_version"] = s.snap.Version
+		h["board_loaded_at"] = s.snap.LoadedAt
+		h["board_cards"] = cards
+	}
+	if s.lastErr != "" {
+		h["board_error"] = s.lastErr
+		h["board_error_at"] = s.errAt
+	}
+	return h
+}

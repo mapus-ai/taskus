@@ -38,6 +38,68 @@ type Config struct {
 	NoIndex bool `yaml:"noindex"`
 	// LogLevel is debug, info, warn or error.
 	LogLevel string `yaml:"log_level"`
+
+	GitHub GitHub `yaml:"github"`
+	Board  Board  `yaml:"board"`
+}
+
+// GitHub is the access of the GitHub App (read only).
+type GitHub struct {
+	APIURL string `yaml:"api_url"`
+	// AppID and InstallationID are not secrets. Zero AppID means no GitHub:
+	// the board is read from Board.SourceFile (development) or not at all.
+	AppID          int64 `yaml:"app_id"`
+	InstallationID int64 `yaml:"installation_id"`
+	// PrivateKeyFile is the app key, a file with mode 0600.
+	PrivateKeyFile string `yaml:"private_key_file"`
+	// Repositories narrow the installation token to these repositories of
+	// the organization; Permissions narrow its rights (all "read").
+	Repositories []string          `yaml:"repositories"`
+	Permissions  map[string]string `yaml:"permissions"`
+	// Timeout bounds one API request.
+	Timeout Duration `yaml:"timeout"`
+}
+
+// Board is what to read from the project board and how to show it.
+type Board struct {
+	Org     string `yaml:"org"`
+	Project int    `yaml:"project"`
+	// Repo is the main repository: its issues show as #N, others as name#N.
+	Repo string `yaml:"repo"`
+	// SyncInterval is the period of the full reload (reconciliation).
+	SyncInterval Duration `yaml:"sync_interval"`
+	// StatusField and AssigneeField are single select fields of the board;
+	// PriorityField is an issue field of the organization.
+	StatusField     string `yaml:"status_field"`
+	AssigneeField   string `yaml:"assignee_field"`
+	PriorityField   string `yaml:"priority_field"`
+	DefaultPriority string `yaml:"default_priority"`
+	// HiddenLabel hides the title (and labels) of a card; number and
+	// priority stay.
+	HiddenLabel string `yaml:"hidden_label"`
+	// DoneStatuses count as done when the issue is closed as completed.
+	DoneStatuses []string `yaml:"done_statuses"`
+	// Columns are the visible statuses in order; any other status is off
+	// the page (Archive, Suspended).
+	Columns []Column `yaml:"columns"`
+	// Labels is the white list of labels shown on cards, in this order.
+	Labels []Label `yaml:"labels"`
+	// SourceFile replaces GitHub with recorded GraphQL answers
+	// (development and visual checks only).
+	SourceFile string `yaml:"source_file"`
+}
+
+// Column maps a board status to its title on the page.
+type Column struct {
+	Status string `yaml:"status"`
+	Title  string `yaml:"title"`
+}
+
+// Label maps an issue label to a chip on the card.
+type Label struct {
+	Name  string `yaml:"name"`
+	Title string `yaml:"title"`
+	Color string `yaml:"color"`
 }
 
 // Default returns the configuration used when the file says nothing.
@@ -48,6 +110,44 @@ func Default() Config {
 		MetricsListen: ":9090",
 		BasePath:      "/workshop",
 		LogLevel:      "info",
+		GitHub: GitHub{
+			APIURL:       "https://api.github.com",
+			Repositories: []string{"mapus"},
+			Permissions: map[string]string{
+				"issues":                "read",
+				"organization_projects": "read",
+				"contents":              "read",
+			},
+			Timeout: Duration{30 * time.Second},
+		},
+		Board: Board{
+			Org:             "mapus-ai",
+			Project:         2,
+			Repo:            "mapus-ai/mapus",
+			SyncInterval:    Duration{5 * time.Minute},
+			StatusField:     "Status",
+			AssigneeField:   "Исполнитель",
+			PriorityField:   "Priority",
+			DefaultPriority: "Medium",
+			HiddenLabel:     "taskus:hidden",
+			DoneStatuses:    []string{"Done", "Archive"},
+			// The owner's words of 19.12.2026 (plan 3286, "Требования").
+			Columns: []Column{
+				{Status: "Todo", Title: "Бэклог"},
+				{Status: "Ready", Title: "Проработаны"},
+				{Status: "Pickup", Title: "В очереди"},
+				{Status: "In progress", Title: "Выполняются"},
+				{Status: "Ready to deploy", Title: "Готово к выкладке"},
+				{Status: "Done", Title: "В проде"},
+			},
+			Labels: []Label{
+				{Name: "bug", Title: "Баг", Color: "#c62828"},
+				{Name: "service:datus", Title: "Datus", Color: "#1f7a5c"},
+				{Name: "service:seekus", Title: "seekus", Color: "#6a4bc4"},
+				{Name: "service:taskus", Title: "taskus", Color: "#8a5a14"},
+				{Name: "has-plan", Title: "План", Color: "#2b5f92"},
+			},
+		},
 	}
 }
 
@@ -86,10 +186,75 @@ func (c Config) Validate() error {
 	default:
 		errs = append(errs, fmt.Errorf("log_level %q is not one of debug, info, warn, error", c.LogLevel))
 	}
+	errs = append(errs, c.GitHub.validate()...)
+	errs = append(errs, c.Board.validate()...)
 	if len(errs) > 0 {
 		return fmt.Errorf("config: %w", errors.Join(errs...))
 	}
 	return nil
+}
+
+func (g GitHub) validate() []error {
+	var errs []error
+	if g.AppID == 0 {
+		return nil
+	}
+	if g.InstallationID == 0 || g.PrivateKeyFile == "" {
+		errs = append(errs, errors.New("github: app_id needs installation_id and private_key_file"))
+	}
+	if !strings.HasPrefix(g.APIURL, "https://") && !strings.HasPrefix(g.APIURL, "http://127.0.0.1") {
+		errs = append(errs, fmt.Errorf("github: api_url %q must be https", g.APIURL))
+	}
+	for name, level := range g.Permissions {
+		if level != "read" {
+			errs = append(errs, fmt.Errorf("github: permission %s is %q, only read is allowed", name, level))
+		}
+	}
+	if g.Timeout.Duration <= 0 {
+		errs = append(errs, errors.New("github: timeout must be positive"))
+	}
+	return errs
+}
+
+func (b Board) validate() []error {
+	var errs []error
+	if b.Org == "" || b.Project <= 0 || b.Repo == "" {
+		errs = append(errs, errors.New("board: org, project and repo are required"))
+	}
+	if b.SyncInterval.Duration < 30*time.Second {
+		errs = append(errs, fmt.Errorf("board: sync_interval %s is below 30s", b.SyncInterval))
+	}
+	if b.StatusField == "" || b.PriorityField == "" {
+		errs = append(errs, errors.New("board: status_field and priority_field are required"))
+	}
+	if len(b.Columns) == 0 {
+		errs = append(errs, errors.New("board: no columns"))
+	}
+	seen := map[string]bool{}
+	for _, col := range b.Columns {
+		if col.Status == "" || col.Title == "" || seen[col.Status] {
+			errs = append(errs, fmt.Errorf("board: column %+v needs a unique status and a title", col))
+		}
+		seen[col.Status] = true
+	}
+	for _, l := range b.Labels {
+		if l.Name == "" || l.Title == "" || !isColor(l.Color) {
+			errs = append(errs, fmt.Errorf("board: label %+v needs a name, a title and a #rrggbb color", l))
+		}
+	}
+	return errs
+}
+
+func isColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // Duration is a time.Duration written as "60s" in YAML and environment.

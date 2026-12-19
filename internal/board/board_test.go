@@ -1,0 +1,326 @@
+package board
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/mapus-ai/taskus/internal/config"
+)
+
+// now is the moment of the fixture: 2026-12-19 21:00 UTC.
+var now = time.Date(2026, 12, 19, 21, 0, 0, 0, time.UTC)
+
+func fixtureRaw(t *testing.T) Raw {
+	t.Helper()
+	raw, err := (&FileSource{Path: "testdata/board.json"}).Fetch(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func cards(snap Snapshot, status string) []Card {
+	for _, c := range snap.Columns {
+		if c.Status == status {
+			return c.Cards
+		}
+	}
+	return nil
+}
+
+func TestBuild(t *testing.T) {
+	snap := Build(fixtureRaw(t), config.Default().Board, now)
+
+	var titles, counts []string
+	for _, c := range snap.Columns {
+		titles = append(titles, c.Title)
+		counts = append(counts, c.Status+"="+string(rune('0'+c.Count)))
+	}
+	if want := []string{"Бэклог", "Проработаны", "В очереди", "Выполняются", "Готово к выкладке", "В проде"}; !reflect.DeepEqual(titles, want) {
+		t.Fatalf("columns %v", titles)
+	}
+	// Drafts, cards without content or status, Archive and a duplicate are off.
+	if want := []string{"Todo=1", "Ready=1", "Pickup=1", "In progress=1", "Ready to deploy=0", "Done=1"}; !reflect.DeepEqual(counts, want) {
+		t.Fatalf("counts %v", counts)
+	}
+
+	got := cards(snap, "Todo")[0]
+	want := Card{
+		ID: "PVTI_1", Number: 3287, Title: "taskus: каркас", Priority: "High", Assignee: "Роман",
+		Labels: []string{"bug", "has-plan"}, // white list order; service:mapus and idea are not shown
+		Parent: &Ref{Number: 3286}, Sub: &Progress{Done: 2, Total: 5},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("card\n got %+v\nwant %+v", got, want)
+	}
+
+	if c := cards(snap, "In progress")[0]; c.Priority != "Medium" || c.Assignee != "Тимлид Леонид" || c.Sub != nil || c.Parent != nil {
+		t.Fatalf("defaults: %+v", c)
+	}
+	if c := cards(snap, "Pickup")[0]; c.Repo != "datus" || c.Number != 250 {
+		t.Fatalf("other repository: %+v", c)
+	}
+	if c := cards(snap, "Done")[0]; c.Priority != "Low" || !reflect.DeepEqual(c.Labels, []string{"service:datus"}) {
+		t.Fatalf("done card: %+v", c)
+	}
+	if len(snap.Labels) != 5 || snap.Labels[0] != (LabelDef{Name: "bug", Title: "Баг", Color: "#c62828"}) {
+		t.Fatalf("label dictionary: %+v", snap.Labels)
+	}
+}
+
+func TestHiddenTitleNeverLeaves(t *testing.T) {
+	snap := Build(fixtureRaw(t), config.Default().Board, now)
+	c := cards(snap, "Ready")[0]
+	if !c.Hidden || c.Title != "" || c.Labels != nil || c.Priority != "Urgent" || c.Number != 3301 {
+		t.Fatalf("hidden card: %+v", c)
+	}
+	var store Store
+	if err := store.Set(snap); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := store.JSON()
+	if strings.Contains(string(body), "Уязвимость") {
+		t.Fatal("the title of a hidden card is in the served JSON")
+	}
+}
+
+func TestCounters(t *testing.T) {
+	snap := Build(fixtureRaw(t), config.Default().Board, now)
+	// Closing times: 1 h, 23:59:59, 24:00:01, 6 d, 29 d, 30 d 1 h ago.
+	if want := (Counters{Done: 1538, Day: 2, Week: 4, Month: 5}); snap.Counters != want {
+		t.Fatalf("counters %+v, want %+v", snap.Counters, want)
+	}
+	// Sliding: an hour later the newest is still within the day, the
+	// 23:59:59 one is not.
+	later := Build(fixtureRaw(t), config.Default().Board, now.Add(time.Hour))
+	if later.Counters.Day != 1 {
+		t.Fatalf("day window must slide: %+v", later.Counters)
+	}
+}
+
+func TestStatusFilter(t *testing.T) {
+	got := StatusFilter("Status", []string{"Todo", "In progress", "Ready to deploy", "Done"})
+	if want := `status:Todo,"In progress","Ready to deploy",Done`; got != want {
+		t.Fatalf("got %s", got)
+	}
+}
+
+// pagesQuerier answers the two queries of GitHubSource with recorded pages,
+// by cursor, and keeps the variables it saw.
+type pagesQuerier struct {
+	visible, closed []json.RawMessage
+	vars            []map[string]any
+	fail            error
+}
+
+func (q *pagesQuerier) Do(_ context.Context, query string, vars map[string]any, out any) error {
+	if q.fail != nil {
+		return q.fail
+	}
+	copied := map[string]any{}
+	for k, v := range vars {
+		copied[k] = v
+	}
+	q.vars = append(q.vars, copied)
+	pages := q.visible
+	if strings.Contains(query, "recent:") {
+		pages = q.closed
+	}
+	i := 0
+	if c, ok := vars["cursor"].(string); ok {
+		i = int(c[len(c)-1] - '0')
+	}
+	return json.Unmarshal(pages[i], out)
+}
+
+func newPagesQuerier(t *testing.T) *pagesQuerier {
+	t.Helper()
+	data, err := os.ReadFile("testdata/board.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Visible []json.RawMessage `json:"visible"`
+		Closed  []json.RawMessage `json:"closed"`
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatal(err)
+	}
+	return &pagesQuerier{visible: rec.Visible, closed: rec.Closed}
+}
+
+func TestGitHubSourcePaginates(t *testing.T) {
+	q := newPagesQuerier(t)
+	src := &GitHubSource{Q: q, Cfg: config.Default().Board}
+	raw, err := src.Fetch(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw.Items) != 10 || raw.DoneTotal != 1538 || len(raw.RecentClosed) != 6 {
+		t.Fatalf("items %d, done %d, recent %d", len(raw.Items), raw.DoneTotal, len(raw.RecentClosed))
+	}
+	if raw.Cost != 2+2+1+1 || raw.Remaining != 4980 {
+		t.Fatalf("cost %d remaining %d", raw.Cost, raw.Remaining)
+	}
+	if len(q.vars) != 4 {
+		t.Fatalf("want 4 queries, got %d", len(q.vars))
+	}
+	first := q.vars[0]
+	if first["filter"] != `status:Todo,Ready,Pickup,"In progress","Ready to deploy",Done` ||
+		first["status"] != "Status" || first["who"] != "Исполнитель" || first["org"] != "mapus-ai" || first["number"] != 2 {
+		t.Fatalf("visible vars %v", first)
+	}
+	if _, ok := first["cursor"]; ok {
+		t.Fatal("the first page must go without a cursor")
+	}
+	if q.vars[1]["cursor"] != "c1" || q.vars[3]["cursor"] != "k1" {
+		t.Fatalf("cursors %v %v", q.vars[1], q.vars[3])
+	}
+	if q.vars[2]["done"] != "status:Done,Archive is:closed reason:completed" ||
+		q.vars[2]["recent"] != "status:Done,Archive is:closed reason:completed closed:>=2026-11-18" {
+		t.Fatalf("closed vars %v", q.vars[2])
+	}
+}
+
+func TestGitHubSourceErrors(t *testing.T) {
+	src := &GitHubSource{Q: &pagesQuerier{fail: errors.New("boom")}, Cfg: config.Default().Board}
+	if _, err := src.Fetch(context.Background(), now); err == nil {
+		t.Fatal("want an error")
+	}
+	q := &pagesQuerier{visible: []json.RawMessage{json.RawMessage(`{"organization":{"projectV2":null}}`)}}
+	src = &GitHubSource{Q: q, Cfg: config.Default().Board}
+	if _, err := src.Fetch(context.Background(), now); err == nil || !strings.Contains(err.Error(), "not visible") {
+		t.Fatalf("a missing project must be an error, got %v", err)
+	}
+}
+
+func TestStoreVersions(t *testing.T) {
+	var s Store
+	if body, _ := s.JSON(); body != nil {
+		t.Fatal("empty store must serve nothing")
+	}
+	snap := Build(fixtureRaw(t), config.Default().Board, now)
+	_ = s.Set(snap)
+	_, etag1 := s.JSON()
+	if s.Snapshot().Version != 1 {
+		t.Fatalf("first version %d", s.Snapshot().Version)
+	}
+
+	again := Build(fixtureRaw(t), config.Default().Board, now.Add(time.Minute))
+	again.Counters = snap.Counters // same content, later load
+	_ = s.Set(again)
+	_, etag2 := s.JSON()
+	if s.Snapshot().Version != 1 || etag2 == etag1 {
+		t.Fatalf("same content keeps the version (%d), a new load time changes the etag", s.Snapshot().Version)
+	}
+
+	moved := Build(fixtureRaw(t), config.Default().Board, now)
+	moved.Columns[0].Cards[0].Priority = "Low"
+	_ = s.Set(moved)
+	if s.Snapshot().Version != 2 {
+		t.Fatalf("changed content must bump the version, got %d", s.Snapshot().Version)
+	}
+}
+
+func TestRoutes(t *testing.T) {
+	var store Store
+	e := echo.New()
+	Routes(&store)(e.Group("/workshop"))
+	get := func(header ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/workshop/api/board", nil)
+		if len(header) == 2 {
+			req.Header.Set(header[0], header[1])
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := get(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("before the first load: %d", rec.Code)
+	}
+	_ = store.Set(Build(fixtureRaw(t), config.Default().Board, now))
+	rec := get()
+	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {
+		t.Fatalf("loaded: %d", rec.Code)
+	}
+	var snap Snapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil || snap.Version != 1 || len(snap.Columns) != 6 {
+		t.Fatalf("body: %v %+v", err, snap)
+	}
+	if rec := get("If-None-Match", rec.Header().Get("ETag")); rec.Code != http.StatusNotModified {
+		t.Fatalf("revalidation: %d", rec.Code)
+	}
+}
+
+type flakySource struct {
+	raw Raw
+	err error
+}
+
+func (f *flakySource) Fetch(context.Context, time.Time) (Raw, error) { return f.raw, f.err }
+
+func TestSyncerKeepsLastGoodBoard(t *testing.T) {
+	src := &flakySource{raw: fixtureRaw(t)}
+	store := &Store{}
+	s := &Syncer{
+		Source: src, Store: store, Cfg: config.Default().Board,
+		Interval: time.Minute, Timeout: time.Second,
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics: NewMetrics(prometheus.NewRegistry()),
+		Now:     func() time.Time { return now },
+	}
+	if err := s.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	src.err = errors.New("github is down")
+	if err := s.Once(context.Background()); err == nil {
+		t.Fatal("want the error")
+	}
+	h := store.Health()
+	if h["board_loaded"] != true || h["board_error"] != "github is down" || h["board_cards"] != 5 {
+		t.Fatalf("health %v", h)
+	}
+	src.err = nil
+	_ = s.Once(context.Background())
+	if _, ok := store.Health()["board_error"]; ok {
+		t.Fatal("a good reload must clear the error")
+	}
+}
+
+func TestSyncerRunStops(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Syncer{
+		Source: &flakySource{raw: fixtureRaw(t)}, Store: &Store{}, Cfg: config.Default().Board,
+		Interval: time.Hour, Timeout: time.Second,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	deadline := time.After(2 * time.Second)
+	for s.Store.Snapshot() == nil {
+		select {
+		case <-deadline:
+			t.Fatal("no first load")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Run did not stop")
+	}
+}

@@ -47,7 +47,7 @@ func TestLoadEmptyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg != Default() {
+	if !reflect.DeepEqual(cfg, Default()) {
 		t.Fatalf("empty file must give defaults: %+v", cfg)
 	}
 }
@@ -117,6 +117,15 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.BasePath = "workshop" },
 		func(c *Config) { c.BasePath = "/workshop/" },
 		func(c *Config) { c.LogLevel = "loud" },
+		func(c *Config) { c.GitHub.AppID = 1 },
+		func(c *Config) {
+			c.GitHub = GitHub{AppID: 1, InstallationID: 2, PrivateKeyFile: "k", APIURL: "https://x", Timeout: Duration{time.Second},
+				Permissions: map[string]string{"issues": "write"}}
+		},
+		func(c *Config) { c.Board.SyncInterval = Duration{time.Second} },
+		func(c *Config) { c.Board.Columns = nil },
+		func(c *Config) { c.Board.Columns = append(c.Board.Columns, Column{Status: "Todo", Title: "x"}) },
+		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
 	} {
 		c := Default()
 		bad(&c)
@@ -143,5 +152,31 @@ func TestReadSecretFile(t *testing.T) {
 	}
 	if _, err := ReadSecretFile(t.TempDir()); err == nil {
 		t.Error("a directory must be refused")
+	}
+}
+
+func TestFileListsReplaceDefaults(t *testing.T) {
+	path := writeFile(t, "c.yml", `
+board:
+  sync_interval: 60s
+  labels:
+    - {name: bug, title: Баг, color: "#ff0000"}
+github:
+  app_id: 6302938
+  installation_id: 194985216
+  private_key_file: /run/secrets/github-app.pem
+`, 0o644)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Board.Labels) != 1 || cfg.Board.Labels[0].Color != "#ff0000" {
+		t.Fatalf("labels from the file must replace the defaults: %+v", cfg.Board.Labels)
+	}
+	if cfg.Board.SyncInterval.Duration != time.Minute || len(cfg.Board.Columns) != 6 {
+		t.Fatalf("board: %+v", cfg.Board)
+	}
+	if cfg.GitHub.AppID != 6302938 || cfg.GitHub.Permissions["issues"] != "read" {
+		t.Fatalf("github: %+v", cfg.GitHub)
 	}
 }

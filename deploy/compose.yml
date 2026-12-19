@@ -20,6 +20,7 @@ services:
       - "127.0.0.1:${TASKUS_METRICS_PORT:?}:9090"
     volumes:
       - ./config.${TASKUS_STAND:?}.yml:/config/config.yml:ro
+      - ${TASKUS_SECRETS:?run through stand.sh}/github-app.pem:/run/secrets/github-app.pem:ro
     healthcheck:
       test: ["CMD", "/taskus", "-config", "/config/config.yml", "-healthcheck"]
       interval: 30s

@@ -14,10 +14,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/labstack/echo/v4"
+
+	"github.com/mapus-ai/taskus/internal/board"
 	"github.com/mapus-ai/taskus/internal/config"
+	"github.com/mapus-ai/taskus/internal/github"
 	"github.com/mapus-ai/taskus/internal/metrics"
 	"github.com/mapus-ai/taskus/internal/server"
 	"github.com/mapus-ai/taskus/web"
@@ -56,6 +61,25 @@ func run() int {
 	defer stop()
 
 	reg := metrics.NewRegistry(version, cfg.Stand)
+	store := &board.Store{}
+	source, err := boardSource(cfg)
+	if err != nil {
+		logger.Error("board source", "error", err)
+		return 2
+	}
+	if source == nil {
+		logger.Warn("no board source: github.app_id and board.source_file are empty")
+	} else {
+		syncer := &board.Syncer{
+			Source: source, Store: store, Cfg: cfg.Board,
+			Interval: cfg.Board.SyncInterval.Duration,
+			Timeout:  2 * time.Minute,
+			Logger:   logger.With("part", "board"),
+			Metrics:  board.NewMetrics(reg),
+		}
+		go syncer.Run(ctx)
+	}
+
 	app := server.New(server.Options{
 		BasePath: cfg.BasePath,
 		NoIndex:  cfg.NoIndex,
@@ -63,8 +87,11 @@ func run() int {
 		Logger:   logger,
 		Metrics:  metrics.NewHTTP(reg),
 		Health: func() map[string]any {
-			return map[string]any{"version": version, "stand": cfg.Stand}
+			h := store.Health()
+			h["version"], h["stand"] = version, cfg.Stand
+			return h
 		},
+		Routes: []func(*echo.Group){board.Routes(store)},
 	})
 
 	public := &http.Server{
@@ -109,6 +136,33 @@ func run() int {
 		}
 	}
 	return code
+}
+
+// boardSource is GitHub through the app, or a recorded file in development.
+func boardSource(cfg config.Config) (board.Source, error) {
+	if cfg.Board.SourceFile != "" {
+		return &board.FileSource{Path: cfg.Board.SourceFile}, nil
+	}
+	gh := cfg.GitHub
+	if gh.AppID == 0 {
+		return nil, nil
+	}
+	pem, err := config.ReadSecretFile(gh.PrivateKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	key, err := github.ParsePrivateKey(pem)
+	if err != nil {
+		return nil, err
+	}
+	plain := &http.Client{Timeout: gh.Timeout.Duration}
+	app := &github.App{
+		APIURL: gh.APIURL, AppID: gh.AppID, InstallationID: gh.InstallationID, Key: key,
+		Repositories: gh.Repositories, Permissions: gh.Permissions, HTTP: plain,
+	}
+	client := &http.Client{Timeout: gh.Timeout.Duration, Transport: &github.Transport{App: app}}
+	gql := &github.GraphQL{URL: strings.TrimSuffix(gh.APIURL, "/") + "/graphql", HTTP: client}
+	return &board.GitHubSource{Q: gql, Cfg: cfg.Board}, nil
 }
 
 func newLogger(cfg config.Config) *slog.Logger {
