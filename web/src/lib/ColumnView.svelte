@@ -1,13 +1,11 @@
 <script lang="ts">
   import RollingNumber from "./RollingNumber.svelte";
-  import { slide } from "svelte/transition";
   import CardView from "./CardView.svelte";
+  import { receive, send, shift } from "./motion";
   import { plural } from "./plural";
   import type { Column, LabelDef } from "./types";
 
   let { column, labels }: { column: Column; labels: Map<string, LabelDef> } = $props();
-  // A card that comes to the column opens its place (none with less motion).
-  const opening = () => ({ duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320 });
   const id = $derived(`col-${column.status.replace(/\W+/g, "-").toLowerCase()}`);
 </script>
 
@@ -18,13 +16,16 @@
       <RollingNumber value={column.count} />
     </span>
   </header>
-  {#if column.cards.length > 0}
-    <ul class="cards">
-      {#each column.cards as card (card.id)}
-        <li in:slide={opening()}><CardView {card} {labels} /></li>
-      {/each}
-    </ul>
-  {:else}
+  <!-- The list stays when it empties: a card leaving the last place still
+       needs its column to fly from. -->
+  <ul class="cards">
+    {#each column.cards as card (card.id)}
+      <li in:receive={{ key: card.id }} out:send={{ key: card.id }} animate:shift>
+        <CardView {card} {labels} />
+      </li>
+    {/each}
+  </ul>
+  {#if column.cards.length === 0}
     <p class="empty">Пусто</p>
   {/if}
 </section>
@@ -56,7 +57,9 @@
   .count {
     color: var(--ink-3);
   }
+  /* The leaving copy of a card is pinned absolute while it fades. */
   .cards {
+    position: relative;
     list-style: none;
     margin: 0;
     padding: 0;

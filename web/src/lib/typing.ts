@@ -169,6 +169,11 @@ export function speedup(waiting: number): number {
 // hundred titles one by one would keep their cards off the board for minutes.
 export const maxTyped = 10;
 
+// How many of `waiting` lines are put down whole before the next is typed.
+export function putWhole(waiting: number): number {
+  return Math.max(0, waiting - maxTyped);
+}
+
 // Typed lines kept above the live one; older are clipped by the window anyway.
 export const keepSent = 4;
 
