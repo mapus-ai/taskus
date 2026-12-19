@@ -396,3 +396,65 @@ func TestCountDoneEdges(t *testing.T) {
 		}
 	}
 }
+
+// The query text is part of hiding: without pageInfo a cut label list
+// would pass as complete.
+func TestVisibleQueryReadsLabelPaging(t *testing.T) {
+	if !strings.Contains(visibleQuery, "labels(first: 100) { pageInfo { hasNextPage } nodes { name } }") {
+		t.Fatal("visibleQuery must read labels with pageInfo.hasNextPage")
+	}
+}
+
+// Run waits firstRetry after a failed first load and Interval otherwise.
+func TestSyncerRunPauses(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	src := &flakySource{raw: fixtureRaw(t), err: errors.New("down")}
+	var waits []time.Duration
+	s := &Syncer{
+		Source: src, Store: &Store{}, Cfg: config.Default().Board,
+		Interval: time.Hour, Timeout: time.Second,
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics: NewMetrics(prometheus.NewRegistry()),
+		Now:     func() time.Time { return now },
+	}
+	s.After = func(d time.Duration) <-chan time.Time {
+		waits = append(waits, d)
+		switch len(waits) {
+		case 1:
+			src.err = nil // the retry succeeds
+		case 3:
+			src.err = errors.New("down again") // a failure after a good load
+		case 4:
+			cancel()
+			return make(chan time.Time)
+		}
+		ch := make(chan time.Time, 1)
+		ch <- now
+		return ch
+	}
+	s.Run(ctx)
+	want := []time.Duration{10 * time.Second, time.Hour, time.Hour, time.Hour}
+	if !reflect.DeepEqual(waits, want) {
+		t.Fatalf("pauses %v, want %v", waits, want)
+	}
+}
+
+// The sync log names the board version board_version: version is the build.
+func TestSyncLogKeys(t *testing.T) {
+	var buf strings.Builder
+	s := &Syncer{
+		Source: &flakySource{raw: fixtureRaw(t)}, Store: &Store{}, Cfg: config.Default().Board,
+		Interval: time.Minute, Timeout: time.Second,
+		Logger:  slog.New(slog.NewJSONHandler(&buf, nil)).With("version", "build"),
+		Metrics: NewMetrics(prometheus.NewRegistry()),
+		Now:     func() time.Time { return now },
+	}
+	if err := s.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	line := buf.String()
+	if !strings.Contains(line, `"board_version":1`) || strings.Count(line, `"version":`) != 1 {
+		t.Fatalf("log line %s", line)
+	}
+}

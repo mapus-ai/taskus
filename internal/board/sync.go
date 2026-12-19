@@ -26,6 +26,8 @@ type Syncer struct {
 	Logger   *slog.Logger
 	Metrics  *Metrics
 	Now      func() time.Time
+	// After is the pause between loads; time.After when nil (tests).
+	After func(time.Duration) <-chan time.Time
 }
 
 // firstRetry is the pause after a failed first load: the page has nothing
@@ -39,10 +41,14 @@ func (s *Syncer) Run(ctx context.Context) {
 		if err := s.Once(ctx); err != nil && s.Store.Snapshot() == nil {
 			wait = firstRetry
 		}
+		after := s.After
+		if after == nil {
+			after = time.After
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-after(wait):
 		}
 	}
 }
