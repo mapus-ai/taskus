@@ -189,7 +189,7 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 	}
 	vars := map[string]any{
 		"org": s.Cfg.Org, "number": s.Cfg.Project,
-		"filter": StatusFilter(s.Cfg.StatusField, statuses),
+		"filter": StatusFilter(s.Cfg.StatusField, statuses) + ExcludeLabel(s.Cfg.PrivateLabel),
 		"status": s.Cfg.StatusField, "who": s.Cfg.AssigneeField,
 	}
 	for page := 0; ; page++ {
@@ -213,7 +213,8 @@ func (s *GitHubSource) Fetch(ctx context.Context, now time.Time) (Raw, error) {
 		vars["cursor"] = items.PageInfo.EndCursor
 	}
 
-	done := StatusFilter(s.Cfg.StatusField, s.Cfg.DoneStatuses) + " is:closed reason:completed"
+	done := StatusFilter(s.Cfg.StatusField, s.Cfg.DoneStatuses) + " is:closed reason:completed" +
+		ExcludeLabel(s.Cfg.PrivateLabel)
 	since := now.UTC().AddDate(0, 0, -counterWindowDays).Format(time.DateOnly)
 	vars = map[string]any{
 		"org": s.Cfg.Org, "number": s.Cfg.Project,
@@ -258,6 +259,16 @@ func StatusFilter(field string, values []string) string {
 		quoted[i] = v
 	}
 	return strings.ToLower(strings.ReplaceAll(field, " ", "-")) + ":" + strings.Join(quoted, ",")
+}
+
+// ExcludeLabel is the filter ` -label:"name"` that drops cards with the
+// label; empty for no label. Checked on project 2 (20.12.2026): Todo 210 =
+// 125 without bug + 85 with it.
+func ExcludeLabel(name string) string {
+	if name == "" {
+		return ""
+	}
+	return ` -label:"` + name + `"`
 }
 
 // FileSource replays recorded GraphQL answers: `{"visible": [answer...],

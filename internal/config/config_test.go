@@ -124,6 +124,8 @@ func TestValidate(t *testing.T) {
 		},
 		func(c *Config) { c.Board.SyncInterval = Duration{time.Second} },
 		func(c *Config) { c.Board.Columns = nil },
+		func(c *Config) { c.Board.PrivateLabel = `a"b` },
+		func(c *Config) { c.Board.PrivateLabel = "a,b" },
 		func(c *Config) { c.Board.Columns = append(c.Board.Columns, Column{Status: "Todo", Title: "x"}) },
 		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
 	} {

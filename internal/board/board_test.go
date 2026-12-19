@@ -179,7 +179,7 @@ func TestGitHubSourcePaginates(t *testing.T) {
 		t.Fatalf("want 4 queries, got %d", len(q.vars))
 	}
 	first := q.vars[0]
-	if first["filter"] != `status:Todo,Ready,Pickup,"In progress","Ready to deploy",Done` ||
+	if first["filter"] != `status:Todo,Ready,Pickup,"In progress","Ready to deploy",Done -label:"private"` ||
 		first["status"] != "Status" || first["who"] != "Исполнитель" || first["org"] != "mapus-ai" || first["number"] != 2 {
 		t.Fatalf("visible vars %v", first)
 	}
@@ -189,8 +189,8 @@ func TestGitHubSourcePaginates(t *testing.T) {
 	if q.vars[1]["cursor"] != "c1" || q.vars[3]["cursor"] != "k1" {
 		t.Fatalf("cursors %v %v", q.vars[1], q.vars[3])
 	}
-	if q.vars[2]["done"] != "status:Done,Archive is:closed reason:completed" ||
-		q.vars[2]["recent"] != "status:Done,Archive is:closed reason:completed closed:>=2026-11-18" {
+	if q.vars[2]["done"] != `status:Done,Archive is:closed reason:completed -label:"private"` ||
+		q.vars[2]["recent"] != `status:Done,Archive is:closed reason:completed -label:"private" closed:>=2026-11-18` {
 		t.Fatalf("closed vars %v", q.vars[2])
 	}
 }
@@ -456,5 +456,67 @@ func TestSyncLogKeys(t *testing.T) {
 	line := buf.String()
 	if !strings.Contains(line, `"board_version":1`) || strings.Count(line, `"version":`) != 1 {
 		t.Fatalf("log line %s", line)
+	}
+}
+
+// A private card leaves no trace: not in its column, not in the count. The
+// label case does not matter, and a cut label list counts as private.
+func TestPrivateCardsLeave(t *testing.T) {
+	cfg := config.Default().Board
+	base := Build(fixtureRaw(t), cfg, now)
+	find := func(snap Snapshot, number int) (int, bool) {
+		for i, col := range snap.Columns {
+			for _, c := range col.Cards {
+				if c.Number == number {
+					return i, true
+				}
+			}
+		}
+		return -1, false
+	}
+	col, ok := find(base, 3176)
+	if !ok {
+		t.Fatal("no #3176 in the fixture")
+	}
+	label := func(name string) func(*rawIssue) {
+		return func(is *rawIssue) {
+			is.Labels.Nodes = append(is.Labels.Nodes, struct {
+				Name string `json:"name"`
+			}{Name: name})
+		}
+	}
+	for name, change := range map[string]func(*rawIssue){
+		"private":  label("private"),
+		"Private":  label("Private"),
+		"cut list": func(is *rawIssue) { is.Labels.PageInfo.HasNextPage = true },
+	} {
+		raw := fixtureRaw(t)
+		for i := range raw.Items {
+			if it := raw.Items[i].Content; it != nil && it.Number == 3176 {
+				change(it)
+			}
+		}
+		snap := Build(raw, cfg, now)
+		if _, ok := find(snap, 3176); ok {
+			t.Errorf("%s: the card is on the board", name)
+		}
+		if snap.Columns[col].Count != base.Columns[col].Count-1 {
+			t.Errorf("%s: count %d, want %d", name, snap.Columns[col].Count, base.Columns[col].Count-1)
+		}
+	}
+
+	// Another label, or no private label configured, keeps the card.
+	raw := fixtureRaw(t)
+	for i := range raw.Items {
+		if it := raw.Items[i].Content; it != nil && it.Number == 3176 {
+			label("privately")(it)
+		}
+	}
+	if _, ok := find(Build(raw, cfg, now), 3176); !ok {
+		t.Error("a label that only starts with private must not drop the card")
+	}
+	cfg.PrivateLabel = ""
+	if ExcludeLabel(cfg.PrivateLabel) != "" {
+		t.Error("no label, no filter")
 	}
 }
