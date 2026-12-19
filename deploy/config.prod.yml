@@ -1,0 +1,29 @@
+# Prod mapus.ai/workshop (Ш7, plan 3286). Public: no password in front.
+stand: prod
+listen: ":8080"
+metrics_listen: ":9090"
+base_path: /workshop
+# No links to the workshop from Mapus pages yet (the owner's word of
+# 20.12.2026); indexing comes with the link, by a separate decision.
+noindex: true
+log_level: info
+
+github:
+  app_id: 6302938
+  installation_id: 194985216
+  # stand.sh copies /etc/taskus/github-app.pem here (600, uid of the container).
+  private_key_file: /run/secrets/github-app.pem
+
+board:
+  # No webhook until step 3: the full reload is the only way changes come in.
+  # GraphQL budget of the installation, 5000 points an hour, with t at 45 s
+  # (mapus man/external_services.md): a reload costs 3 points per 100 cards
+  # (18 now) and the done counters 8 more at most every counters_interval.
+  # t ≈ 61 reloads/h × 18 + 12 × 8 ≈ 1190 (24 %), prod ≈ 49 × 18 + 12 × 8
+  # ≈ 970 (19 %): together ≈ 43 %, under half of the limit.
+  sync_interval: 60s
+  counters_interval: 5m
+
+quality:
+  # REST, not GraphQL: a list and the new reports, a few calls an hour.
+  sync_interval: 1h

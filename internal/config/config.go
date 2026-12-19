@@ -69,6 +69,9 @@ type Board struct {
 	Repo string `yaml:"repo"`
 	// SyncInterval is the period of the full reload (reconciliation).
 	SyncInterval Duration `yaml:"sync_interval"`
+	// CountersInterval bounds how often the done counters are read again
+	// (they cost as much as the cards); zero reads them on every sync.
+	CountersInterval Duration `yaml:"counters_interval"`
 	// StatusField and AssigneeField are single select fields of the board;
 	// PriorityField is an issue field of the organization.
 	StatusField     string `yaml:"status_field"`
@@ -141,15 +144,16 @@ func Default() Config {
 			Timeout: Duration{30 * time.Second},
 		},
 		Board: Board{
-			Org:             "mapus-ai",
-			Project:         2,
-			Repo:            "mapus-ai/mapus",
-			SyncInterval:    Duration{5 * time.Minute},
-			StatusField:     "Status",
-			AssigneeField:   "Исполнитель",
-			PriorityField:   "Priority",
-			DefaultPriority: "Medium",
-			HiddenLabel:     "taskus:hidden",
+			Org:              "mapus-ai",
+			Project:          2,
+			Repo:             "mapus-ai/mapus",
+			SyncInterval:     Duration{5 * time.Minute},
+			CountersInterval: Duration{5 * time.Minute},
+			StatusField:      "Status",
+			AssigneeField:    "Исполнитель",
+			PriorityField:    "Priority",
+			DefaultPriority:  "Medium",
+			HiddenLabel:      "taskus:hidden",
 			// The owner's words of 20.12.2026.
 			PrivateLabels: []string{"private", "finance"},
 			DoneStatuses:  []string{"Done", "Archive"},
@@ -254,6 +258,9 @@ func (b Board) validate() []error {
 	var errs []error
 	if b.Org == "" || b.Project <= 0 || b.Repo == "" {
 		errs = append(errs, errors.New("board: org, project and repo are required"))
+	}
+	if b.CountersInterval.Duration < 0 {
+		errs = append(errs, errors.New("board: counters_interval must not be negative"))
 	}
 	if b.SyncInterval.Duration < 30*time.Second {
 		errs = append(errs, fmt.Errorf("board: sync_interval %s is below 30s", b.SyncInterval))

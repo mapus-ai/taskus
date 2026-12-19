@@ -187,7 +187,7 @@ func boardSource(cfg config.Config, client *http.Client) board.Source {
 		return nil
 	}
 	gql := &github.GraphQL{URL: strings.TrimSuffix(cfg.GitHub.APIURL, "/") + "/graphql", HTTP: client}
-	return &board.GitHubSource{Q: gql, Cfg: cfg.Board}
+	return &board.GitHubSource{Q: gql, Cfg: cfg.Board, CountersEvery: cfg.Board.CountersInterval.Duration}
 }
 
 // qualitySource is the reports directory of the repository through the app,
