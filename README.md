@@ -19,6 +19,8 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 | `cmd/taskus` | entry point: config, logger, servers, shutdown |
 | `internal/config` | YAML config, `TASKUS_<SECTION>__<KEY>` overrides, secret files |
 | `internal/server` | Echo app: page, assets, health, security headers, limits |
+| `internal/board` | the project board: GraphQL reads, counters, hidden cards, `/api/board` |
+| `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality` |
 | `internal/metrics` | Prometheus registry on a separate listener |
 | `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
 | `deploy/` | runtime image, compose project and `stand.sh` for buddy |

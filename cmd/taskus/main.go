@@ -24,6 +24,7 @@ import (
 	"github.com/mapus-ai/taskus/internal/config"
 	"github.com/mapus-ai/taskus/internal/github"
 	"github.com/mapus-ai/taskus/internal/metrics"
+	"github.com/mapus-ai/taskus/internal/quality"
 	"github.com/mapus-ai/taskus/internal/server"
 	"github.com/mapus-ai/taskus/web"
 )
@@ -61,13 +62,14 @@ func run() int {
 	defer stop()
 
 	reg := metrics.NewRegistry(version, cfg.Stand)
-	store := &board.Store{}
-	source, err := boardSource(cfg)
+	client, err := githubClient(cfg.GitHub)
 	if err != nil {
-		logger.Error("board source", "error", err)
+		logger.Error("github", "error", err)
 		return 2
 	}
-	if source == nil {
+
+	store := &board.Store{}
+	if source := boardSource(cfg, client); source == nil {
 		logger.Warn("no board source: github.app_id and board.source_file are empty")
 	} else {
 		syncer := &board.Syncer{
@@ -80,6 +82,20 @@ func run() int {
 		go syncer.Run(ctx)
 	}
 
+	reports := &quality.Store{}
+	if source := qualitySource(cfg, client); source == nil {
+		logger.Warn("no quality source: github.app_id and quality.source_dir are empty")
+	} else {
+		syncer := &quality.Syncer{
+			Source: source, Store: reports,
+			Interval: cfg.Quality.SyncInterval.Duration,
+			Timeout:  2 * time.Minute,
+			Logger:   logger.With("part", "quality"),
+			Metrics:  quality.NewMetrics(reg),
+		}
+		go syncer.Run(ctx)
+	}
+
 	app := server.New(server.Options{
 		BasePath: cfg.BasePath,
 		NoIndex:  cfg.NoIndex,
@@ -88,10 +104,12 @@ func run() int {
 		Metrics:  metrics.NewHTTP(reg),
 		Health: func() map[string]any {
 			h := store.Health()
+			reports.Health(h)
 			h["version"], h["stand"] = version, cfg.Stand
 			return h
 		},
-		Routes: []func(*echo.Group){board.Routes(store)},
+		Routes: []func(*echo.Group){board.Routes(store), quality.Routes(reports)},
+		Pages:  []string{"/quality", "/quality/:name"},
 	})
 
 	public := &http.Server{
@@ -138,12 +156,9 @@ func run() int {
 	return code
 }
 
-// boardSource is GitHub through the app, or a recorded file in development.
-func boardSource(cfg config.Config) (board.Source, error) {
-	if cfg.Board.SourceFile != "" {
-		return &board.FileSource{Path: cfg.Board.SourceFile}, nil
-	}
-	gh := cfg.GitHub
+// githubClient is the HTTP client with the installation token of the app;
+// nil when the config has no app (development).
+func githubClient(gh config.GitHub) (*http.Client, error) {
 	if gh.AppID == 0 {
 		return nil, nil
 	}
@@ -160,9 +175,35 @@ func boardSource(cfg config.Config) (board.Source, error) {
 		APIURL: gh.APIURL, AppID: gh.AppID, InstallationID: gh.InstallationID, Key: key,
 		Repositories: gh.Repositories, Permissions: gh.Permissions, HTTP: plain,
 	}
-	client := &http.Client{Timeout: gh.Timeout.Duration, Transport: &github.Transport{App: app}}
-	gql := &github.GraphQL{URL: strings.TrimSuffix(gh.APIURL, "/") + "/graphql", HTTP: client}
-	return &board.GitHubSource{Q: gql, Cfg: cfg.Board}, nil
+	return &http.Client{Timeout: gh.Timeout.Duration, Transport: &github.Transport{App: app}}, nil
+}
+
+// boardSource is GitHub through the app, or a recorded file in development.
+func boardSource(cfg config.Config, client *http.Client) board.Source {
+	if cfg.Board.SourceFile != "" {
+		return &board.FileSource{Path: cfg.Board.SourceFile}
+	}
+	if client == nil {
+		return nil
+	}
+	gql := &github.GraphQL{URL: strings.TrimSuffix(cfg.GitHub.APIURL, "/") + "/graphql", HTTP: client}
+	return &board.GitHubSource{Q: gql, Cfg: cfg.Board}
+}
+
+// qualitySource is the reports directory of the repository through the app,
+// or a local directory in development.
+func qualitySource(cfg config.Config, client *http.Client) quality.Source {
+	q := cfg.Quality
+	if q.SourceDir != "" {
+		return &quality.DirSource{Dir: q.SourceDir, HistoryFile: q.HistoryFile}
+	}
+	if client == nil {
+		return nil
+	}
+	return &quality.GitHubSource{
+		API: cfg.GitHub.APIURL, HTTP: client, Repo: q.Repo, Ref: q.Ref,
+		Dir: q.ReportsDir, HistoryFile: q.HistoryFile,
+	}
 }
 
 func newLogger(cfg config.Config) *slog.Logger {

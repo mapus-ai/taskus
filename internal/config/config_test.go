@@ -126,6 +126,9 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Board.Columns = nil },
 		func(c *Config) { c.Board.Columns = append(c.Board.Columns, Column{Status: "Todo", Title: "x"}) },
 		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
+		func(c *Config) { c.Quality.Repo = "" },
+		func(c *Config) { c.Quality.ReportsDir = "" },
+		func(c *Config) { c.Quality.SyncInterval = Duration{59 * time.Second} },
 	} {
 		c := Default()
 		bad(&c)
@@ -178,5 +181,21 @@ github:
 	}
 	if cfg.GitHub.AppID != 6302938 || cfg.GitHub.Permissions["issues"] != "read" {
 		t.Fatalf("github: %+v", cfg.GitHub)
+	}
+}
+
+// Reports are read through the contents of the repository; the rest stays
+// read only. A local directory needs no repository.
+func TestQualityDefaults(t *testing.T) {
+	c := Default()
+	if c.GitHub.Permissions["contents"] != "read" || len(c.GitHub.Permissions) != 3 {
+		t.Fatalf("permissions %v", c.GitHub.Permissions)
+	}
+	if c.Quality.Repo != "mapus-ai/mapus" || c.Quality.ReportsDir != "man/quality/reports" || c.Quality.SyncInterval.Duration != 24*time.Hour {
+		t.Fatalf("quality %+v", c.Quality)
+	}
+	c.Quality = Quality{SourceDir: "/tmp/reports", SyncInterval: Duration{time.Minute}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -39,8 +39,9 @@ type Config struct {
 	// LogLevel is debug, info, warn or error.
 	LogLevel string `yaml:"log_level"`
 
-	GitHub GitHub `yaml:"github"`
-	Board  Board  `yaml:"board"`
+	GitHub  GitHub  `yaml:"github"`
+	Board   Board   `yaml:"board"`
+	Quality Quality `yaml:"quality"`
 }
 
 // GitHub is the access of the GitHub App (read only).
@@ -89,6 +90,22 @@ type Board struct {
 	SourceFile string `yaml:"source_file"`
 }
 
+// Quality is where the quality reports of mapus are read from.
+type Quality struct {
+	// Repo, Ref and ReportsDir locate the reports (contents: read of the app).
+	Repo       string `yaml:"repo"`
+	Ref        string `yaml:"ref"`
+	ReportsDir string `yaml:"reports_dir"`
+	// HistoryFile is the old index.csv: read once, from the last commit
+	// that has it (it leaves main with mapus#3261).
+	HistoryFile string `yaml:"history_file"`
+	// SyncInterval is the period of the reload; reports come once a day.
+	SyncInterval Duration `yaml:"sync_interval"`
+	// SourceDir replaces GitHub with a local checkout of ReportsDir
+	// (development); HistoryFile is then a local path too.
+	SourceDir string `yaml:"source_dir"`
+}
+
 // Column maps a board status to its title on the page.
 type Column struct {
 	Status string `yaml:"status"`
@@ -114,6 +131,7 @@ func Default() Config {
 			APIURL:       "https://api.github.com",
 			Repositories: []string{"mapus"},
 			Permissions: map[string]string{
+				"contents":              "read",
 				"issues":                "read",
 				"organization_projects": "read",
 			},
@@ -146,6 +164,13 @@ func Default() Config {
 				{Name: "service:taskus", Title: "taskus", Color: "#8a5a14"},
 				{Name: "has-plan", Title: "План", Color: "#2b5f92"},
 			},
+		},
+		Quality: Quality{
+			Repo:         "mapus-ai/mapus",
+			Ref:          "main",
+			ReportsDir:   "man/quality/reports",
+			HistoryFile:  "man/quality/index.csv",
+			SyncInterval: Duration{24 * time.Hour},
 		},
 	}
 }
@@ -187,6 +212,7 @@ func (c Config) Validate() error {
 	}
 	errs = append(errs, c.GitHub.validate()...)
 	errs = append(errs, c.Board.validate()...)
+	errs = append(errs, c.Quality.validate()...)
 	if len(errs) > 0 {
 		return fmt.Errorf("config: %w", errors.Join(errs...))
 	}
@@ -240,6 +266,17 @@ func (b Board) validate() []error {
 		if l.Name == "" || l.Title == "" || !isColor(l.Color) {
 			errs = append(errs, fmt.Errorf("board: label %+v needs a name, a title and a #rrggbb color", l))
 		}
+	}
+	return errs
+}
+
+func (q Quality) validate() []error {
+	var errs []error
+	if q.SourceDir == "" && (q.Repo == "" || q.Ref == "" || q.ReportsDir == "") {
+		errs = append(errs, errors.New("quality: repo, ref and reports_dir are required"))
+	}
+	if q.SyncInterval.Duration < time.Minute {
+		errs = append(errs, fmt.Errorf("quality: sync_interval %s is below 1m", q.SyncInterval))
 	}
 	return errs
 }

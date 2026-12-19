@@ -40,6 +40,9 @@ type Options struct {
 	Health func() map[string]any
 	// Routes adds routes of later parts (board, quality) to the base group.
 	Routes []func(g *echo.Group)
+	// Pages are the page paths under BasePath the frontend draws itself
+	// (for example /quality/:name): they answer with index.html.
+	Pages []string
 }
 
 // New builds the Echo application.
@@ -101,6 +104,9 @@ func New(opts Options) *echo.Echo {
 		return c.JSON(http.StatusOK, body)
 	})
 	g.Match(ReadMethods, "/assets/*", page.asset)
+	for _, path := range opts.Pages {
+		g.Match(ReadMethods, path, page.route)
+	}
 	for _, add := range opts.Routes {
 		add(g)
 	}
@@ -136,6 +142,17 @@ func (p *page) index(c echo.Context) error {
 	// so a new release shows up at once.
 	c.Response().Header().Set("Cache-Control", "no-cache")
 	return c.HTMLBlob(http.StatusOK, p.indexHTML)
+}
+
+// route is index.html for a page path. Echo lets a last :param take the
+// rest of the path ("a/b"); a page parameter is one segment.
+func (p *page) route(c echo.Context) error {
+	for _, v := range c.ParamValues() {
+		if strings.Contains(v, "/") {
+			return echo.ErrNotFound
+		}
+	}
+	return p.index(c)
 }
 
 func (p *page) asset(c echo.Context) error {
