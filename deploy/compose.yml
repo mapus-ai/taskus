@@ -1,0 +1,33 @@
+# One compose project per stand (taskus-t, later taskus). stand.sh runs it
+# from the release directory with the stand's .env; see stand.env.example.
+services:
+  app:
+    build: .
+    image: taskus:${TASKUS_SHA:?run through stand.sh}
+    container_name: ${COMPOSE_PROJECT_NAME:?}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65532:65532"
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    ports:
+      # The page, behind nginx.
+      - "127.0.0.1:${TASKUS_PORT:?}:8080"
+      # Prometheus metrics: host loopback only.
+      - "127.0.0.1:${TASKUS_METRICS_PORT:?}:9090"
+    volumes:
+      - ./config.${TASKUS_STAND:?}.yml:/config/config.yml:ro
+    healthcheck:
+      test: ["CMD", "/taskus", "-config", "/config/config.yml", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,5 +1,82 @@
 # taskus
 
-Showcase of the Mapus task board and service quality at `/workshop`.
+The Mapus workshop: the task board of the team and the service quality,
+shown at `https://mapus.ai/workshop` (test: `https://t.mapus.ai/workshop`).
 
-Plan and decisions: [mapus-ai/mapus `todo/plans/3286-taskus.md`](https://github.com/mapus-ai/mapus/blob/main/todo/plans/3286-taskus.md).
+A service of its own: no code, database or bus shared with Mapus. The source of
+truth is GitHub, read through the GitHub App `mapus-taskus` (read only). State
+lives in memory; after a restart the service loads everything again.
+
+Plan and decisions: [mapus-ai/mapus `todo/plans/3286-taskus.md`](https://github.com/mapus-ai/mapus/blob/main/todo/plans/3286-taskus.md),
+issue [mapus-ai/mapus#3286](https://github.com/mapus-ai/mapus/issues/3286). Tasks
+and plans of taskus live in `mapus-ai/mapus` with the label `service:taskus`.
+Rules for agents: [AGENTS.md](AGENTS.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `cmd/taskus` | entry point: config, logger, servers, shutdown |
+| `internal/config` | YAML config, `TASKUS_<SECTION>__<KEY>` overrides, secret files |
+| `internal/server` | Echo app: page, assets, health, security headers, limits |
+| `internal/metrics` | Prometheus registry on a separate listener |
+| `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
+| `deploy/` | runtime image, compose project and `stand.sh` for buddy |
+| `.github/workflows/ci.yml` | checks on every PR; a release per commit on `main` |
+
+## Run locally
+
+```bash
+(cd web && npm ci && npm run build)   # without it the page is a placeholder
+go run ./cmd/taskus -config deploy/config.t.yml
+# http://127.0.0.1:8080/workshop, metrics on :9090/metrics
+```
+
+`cd web && npm run dev` serves the page with hot reload and proxies the JSON to
+the local service.
+
+## Checks
+
+```bash
+go vet ./... && go test -race ./...
+golangci-lint run          # v2, config .golangci.yml
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+(cd web && npm run check && npm test)
+```
+
+Tests never touch the network: GitHub answers come from fixtures.
+
+## Configuration
+
+Defaults in `internal/config`, then the YAML file (`-config` or `TASKUS_CONFIG`),
+then environment `TASKUS_<SECTION>__<KEY>`. Unknown keys in the file are an
+error. Secrets are never config values: the config names a file, and the
+service refuses a secret file that anyone but its owner can read.
+
+## Build and deploy
+
+CI builds on a GitHub-hosted runner. On `main` it publishes the release
+`taskus-<commit sha>`: the static binary `taskus-linux-amd64` with the page
+inside, `deploy.tar.gz` (this `deploy/` directory) and `SHA256SUMS`.
+
+A stand on buddy is a directory (`/opt/sites/taskus-t`, later `/opt/sites/taskus`)
+with `.env` and `stand.sh`:
+
+```bash
+sudo /opt/sites/taskus-t/stand.sh deploy <commit-sha>   # or: deploy main
+sudo /opt/sites/taskus-t/stand.sh status
+sudo /opt/sites/taskus-t/stand.sh rollback
+```
+
+`stand.sh` takes an installation token of the app narrowed to Contents: read on
+this repository, downloads the release, checks `SHA256SUMS`, builds the runtime
+image (distroless, the binary copied in) and restarts the container. The
+runner never connects to the server; there is no compiler on the server.
+
+| Stand | Directory | Container | Port | Metrics |
+|---|---|---|---|---|
+| t | `/opt/sites/taskus-t` | `taskus-t` | `127.0.0.1:8096` | `127.0.0.1:9196` |
+| prod | `/opt/sites/taskus` | `taskus` | `127.0.0.1:8095` | `127.0.0.1:9195` |
+
+nginx sends `/workshop` of the site to the container; its config lives in the
+Mapus repository (`deploy/ansible/roles/nginx_buddy`).

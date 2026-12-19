@@ -1,0 +1,147 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeFile(t *testing.T, name, body string, mode os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(body), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil { // umask may have cut bits.
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadFileOverDefaults(t *testing.T) {
+	path := writeFile(t, "c.yml", "stand: t\nlisten: \":9000\"\nnoindex: true\n", 0o644)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Stand != "t" || cfg.Listen != ":9000" || !cfg.NoIndex {
+		t.Fatalf("file values not applied: %+v", cfg)
+	}
+	if cfg.BasePath != "/workshop" || cfg.MetricsListen != ":9090" {
+		t.Fatalf("defaults lost: %+v", cfg)
+	}
+}
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	path := writeFile(t, "c.yml", "stand: t\nlisen: \":9000\"\n", 0o644)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "lisen") {
+		t.Fatalf("a misspelt key must fail loudly, got %v", err)
+	}
+}
+
+func TestLoadEmptyFile(t *testing.T) {
+	cfg, err := Load(writeFile(t, "c.yml", "", 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg != Default() {
+		t.Fatalf("empty file must give defaults: %+v", cfg)
+	}
+}
+
+func TestEnvOverrides(t *testing.T) {
+	t.Setenv("TASKUS_LISTEN", ":7000")
+	t.Setenv("TASKUS_NOINDEX", "true")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Listen != ":7000" || !cfg.NoIndex {
+		t.Fatalf("environment not applied: %+v", cfg)
+	}
+}
+
+func TestEnvNestedAndTyped(t *testing.T) {
+	type section struct {
+		AppID    int64    `yaml:"app_id"`
+		Interval Duration `yaml:"interval"`
+		Items    []string `yaml:"items"`
+	}
+	type root struct {
+		Name    string  `yaml:"name"`
+		Section section `yaml:"section"`
+	}
+	env := map[string]string{
+		"X_NAME":              "n",
+		"X_SECTION__APP_ID":   "42",
+		"X_SECTION__INTERVAL": "90s",
+	}
+	var r root
+	err := applyEnv(reflect.ValueOf(&r).Elem(), "X_", func(k string) (string, bool) {
+		v, ok := env[k]
+		return v, ok
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Name != "n" || r.Section.AppID != 42 || r.Section.Interval.Duration != 90*time.Second {
+		t.Fatalf("got %+v", r)
+	}
+
+	env = map[string]string{"X_SECTION__ITEMS": "a,b"}
+	if err := applyEnv(reflect.ValueOf(&r).Elem(), "X_", func(k string) (string, bool) {
+		v, ok := env[k]
+		return v, ok
+	}); err == nil {
+		t.Fatal("a list must not be settable from the environment")
+	}
+}
+
+func TestEnvBadNumber(t *testing.T) {
+	type root struct {
+		N int `yaml:"n"`
+	}
+	var r root
+	err := applyEnv(reflect.ValueOf(&r).Elem(), "X_", func(string) (string, bool) { return "x", true })
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestValidate(t *testing.T) {
+	for _, bad := range []func(*Config){
+		func(c *Config) { c.Listen = "" },
+		func(c *Config) { c.BasePath = "workshop" },
+		func(c *Config) { c.BasePath = "/workshop/" },
+		func(c *Config) { c.LogLevel = "loud" },
+	} {
+		c := Default()
+		bad(&c)
+		if c.Validate() == nil {
+			t.Errorf("expected a validation error for %+v", c)
+		}
+	}
+	if err := Default().Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadSecretFile(t *testing.T) {
+	ok := writeFile(t, "key.pem", "secret", 0o600)
+	data, err := ReadSecretFile(ok)
+	if err != nil || string(data) != "secret" {
+		t.Fatalf("0600 must be accepted: %q %v", data, err)
+	}
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o644} {
+		path := writeFile(t, "loose.pem", "secret", mode)
+		if _, err := ReadSecretFile(path); err == nil {
+			t.Errorf("mode %04o must be refused", mode)
+		}
+	}
+	if _, err := ReadSecretFile(t.TempDir()); err == nil {
+		t.Error("a directory must be refused")
+	}
+}

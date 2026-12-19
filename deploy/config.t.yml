@@ -1,0 +1,7 @@
+# Test stand t.mapus.ai/workshop (behind the t password of nginx).
+stand: t
+listen: ":8080"
+metrics_listen: ":9090"
+base_path: /workshop
+noindex: true
+log_level: info

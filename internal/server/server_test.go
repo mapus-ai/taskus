@@ -1,0 +1,161 @@
+package server
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/labstack/echo/v4"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/mapus-ai/taskus/internal/metrics"
+)
+
+func newTestServer(t *testing.T, static fstest.MapFS, noIndex bool) *echo.Echo {
+	t.Helper()
+	var fsys = static
+	opts := Options{
+		BasePath: "/workshop",
+		NoIndex:  noIndex,
+		Metrics:  metrics.NewHTTP(prometheus.NewRegistry()),
+		Health:   func() map[string]any { return map[string]any{"version": "test"} },
+	}
+	if fsys != nil {
+		opts.Static = fsys
+	}
+	return New(opts)
+}
+
+func get(t *testing.T, e http.Handler, path string, header ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec
+}
+
+var built = fstest.MapFS{
+	"index.html":           {Data: []byte("<!doctype html><title>t</title>")},
+	"assets/index-abc.js":  {Data: []byte("console.log(1)")},
+	"assets/index-abc.css": {Data: []byte("body{}")},
+	"assets/fonts/x.woff2": {Data: []byte("woff")},
+}
+
+func TestIndex(t *testing.T) {
+	rec := get(t, newTestServer(t, built, false), "/workshop")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>t</title>") {
+		t.Fatalf("index: %d %q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("index must revalidate, Cache-Control %q", got)
+	}
+}
+
+func TestPlaceholderWithoutFrontend(t *testing.T) {
+	rec := get(t, newTestServer(t, nil, false), "/workshop")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "npm run build") {
+		t.Fatalf("placeholder: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTrailingSlashRedirects(t *testing.T) {
+	rec := get(t, newTestServer(t, built, false), "/workshop/")
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/workshop" {
+		t.Fatalf("got %d to %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	for _, path := range []string{"/workshop", "/workshop/healthz", "/workshop/nope"} {
+		rec := get(t, newTestServer(t, built, false), path)
+		h := rec.Header()
+		if h.Get("Content-Security-Policy") != ContentSecurityPolicy {
+			t.Errorf("%s: CSP %q", path, h.Get("Content-Security-Policy"))
+		}
+		if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("%s: headers %v", path, h)
+		}
+		if h.Get("X-Robots-Tag") != "" {
+			t.Errorf("%s: X-Robots-Tag must be off by default", path)
+		}
+	}
+	if got := get(t, newTestServer(t, built, true), "/workshop").Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
+		t.Errorf("noindex stand: X-Robots-Tag %q", got)
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	rec := get(t, newTestServer(t, built, false), "/workshop/healthz")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("healthz %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"status":"ok"`) || !strings.Contains(body, `"version":"test"`) {
+		t.Fatalf("healthz body %q", body)
+	}
+}
+
+func TestAssets(t *testing.T) {
+	e := newTestServer(t, built, false)
+	rec := get(t, e, "/workshop/assets/index-abc.js")
+	if rec.Code != http.StatusOK || rec.Body.String() != "console.log(1)" {
+		t.Fatalf("asset: %d %q", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Errorf("content type %q", rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("hashed asset must be immutable, got %q", rec.Header().Get("Cache-Control"))
+	}
+	if rec := get(t, e, "/workshop/assets/fonts/x.woff2"); rec.Code != http.StatusOK {
+		t.Errorf("nested asset: %d", rec.Code)
+	}
+	for _, path := range []string{
+		"/workshop/assets/",
+		"/workshop/assets/fonts",
+		"/workshop/assets/missing.js",
+		"/workshop/assets/../index.html",
+		"/workshop/assets/%2e%2e/index.html",
+	} {
+		if rec := get(t, e, path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: want 404, got %d %q", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestNotFoundIsJSON(t *testing.T) {
+	rec := get(t, newTestServer(t, built, false), "/workshop/nope")
+	if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+func TestOnlyGet(t *testing.T) {
+	e := newTestServer(t, built, false)
+	req := httptest.NewRequest(http.MethodPost, "/workshop", strings.NewReader("x"))
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST: %d", rec.Code)
+	}
+}
+
+func TestBodyLimit(t *testing.T) {
+	e := newTestServer(t, built, false)
+	e.POST("/workshop/echo", func(c echo.Context) error {
+		_, err := io.ReadAll(c.Request().Body)
+		return err
+	})
+	req := httptest.NewRequest(http.MethodPost, "/workshop/echo", strings.NewReader(strings.Repeat("x", 65<<10)))
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: %d", rec.Code)
+	}
+}
