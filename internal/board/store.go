@@ -16,8 +16,8 @@ type Store struct {
 	content []byte // JSON of the snapshot without version and time
 	body    []byte // JSON served to the page
 	etag    string
-	lastErr string
-	errAt   time.Time
+	// failedAt is the time of the last failed reload, zero after a good one.
+	failedAt time.Time
 }
 
 // Set stores a fresh build. The version grows only when the content changed;
@@ -47,15 +47,16 @@ func (s *Store) Set(snap Snapshot) error {
 	sum := sha256.Sum256(body)
 	s.snap, s.content, s.body = &snap, content, body
 	s.etag = `"` + hex.EncodeToString(sum[:12]) + `"`
-	s.lastErr, s.errAt = "", time.Time{}
+	s.failedAt = time.Time{}
 	return nil
 }
 
-// Fail records a failed reload; the last good snapshot stays.
-func (s *Store) Fail(err error, at time.Time) {
+// Fail records a failed reload; the last good snapshot stays. The reason
+// is logged by the caller and not kept here.
+func (s *Store) Fail(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.lastErr, s.errAt = err.Error(), at
+	s.failedAt = at
 }
 
 // JSON is the served body and its ETag; nil before the first load.
@@ -86,9 +87,11 @@ func (s *Store) Health() map[string]any {
 		h["board_loaded_at"] = s.snap.LoadedAt
 		h["board_cards"] = cards
 	}
-	if s.lastErr != "" {
-		h["board_error"] = s.lastErr
-		h["board_error_at"] = s.errAt
+	// healthz is public: the reason of a failure (GitHub's words, names of
+	// the organisation and permissions) goes to the log, not here.
+	if !s.failedAt.IsZero() {
+		h["board_failed"] = true
+		h["board_failed_at"] = s.failedAt
 	}
 	return h
 }

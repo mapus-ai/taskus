@@ -139,8 +139,13 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 	if s := is.SubIssuesSummary; s.Total > 0 {
 		card.Sub = &Progress{Done: s.Completed, Total: s.Total}
 	}
+	// GitHub label names ignore case. A label list cut at the page size may
+	// hide the hidden label itself, so such a card is hidden too.
+	if is.Labels.PageInfo.HasNextPage {
+		card.Hidden = true
+	}
 	for _, l := range is.Labels.Nodes {
-		if cfg.HiddenLabel != "" && l.Name == cfg.HiddenLabel {
+		if cfg.HiddenLabel != "" && strings.EqualFold(l.Name, cfg.HiddenLabel) {
 			card.Hidden = true
 		}
 		if allowed[l.Name] && !slices.Contains(card.Labels, l.Name) {

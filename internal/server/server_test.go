@@ -209,3 +209,31 @@ func TestRateLimit(t *testing.T) {
 		t.Fatalf("another client is limited too: %d", code)
 	}
 }
+
+func TestHead(t *testing.T) {
+	srv := httptest.NewServer(newTestServer(t, built, false))
+	defer srv.Close()
+	client := srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for path, want := range map[string]int{
+		"/workshop":                     http.StatusOK,
+		"/workshop/":                    http.StatusMovedPermanently,
+		"/workshop/healthz":             http.StatusOK,
+		"/workshop/assets/index-abc.js": http.StatusOK,
+		"/workshop/nope":                http.StatusNotFound,
+	} {
+		req, _ := http.NewRequest(http.MethodHead, srv.URL+path, nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != want || len(body) != 0 {
+			t.Errorf("HEAD %s: %d with %d bytes, want %d and no body", path, resp.StatusCode, len(body), want)
+		}
+		if resp.Header.Get("Content-Security-Policy") != ContentSecurityPolicy {
+			t.Errorf("HEAD %s: no CSP", path)
+		}
+	}
+}

@@ -66,6 +66,9 @@ type rawIssue struct {
 		} `json:"repository"`
 	} `json:"parent"`
 	Labels struct {
+		PageInfo struct {
+			HasNextPage bool `json:"hasNextPage"`
+		} `json:"pageInfo"`
 		Nodes []struct {
 			Name string `json:"name"`
 		} `json:"nodes"`
@@ -106,7 +109,7 @@ const visibleQuery = `query($org: String!, $number: Int!, $filter: String!, $cur
             repository { nameWithOwner }
             subIssuesSummary { total completed }
             parent { number repository { nameWithOwner } }
-            labels(first: 20) { nodes { name } }
+            labels(first: 100) { pageInfo { hasNextPage } nodes { name } }
             issueFieldValues(first: 10) { nodes {
               ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
             } }

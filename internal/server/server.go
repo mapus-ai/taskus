@@ -23,6 +23,11 @@ import (
 const ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
 	"frame-ancestors 'none'; object-src 'none'"
 
+// ReadMethods are the methods of every route: the service only reads.
+// Monitors and link checkers ask with HEAD; net/http drops the body of a
+// HEAD answer itself.
+var ReadMethods = []string{http.MethodGet, http.MethodHead}
+
 // Options configure the server.
 type Options struct {
 	BasePath string
@@ -80,12 +85,12 @@ func New(opts Options) *echo.Echo {
 
 	base := opts.BasePath
 	page := newPage(opts.Static, opts.Logger)
-	e.GET(base, page.index)
-	e.GET(base+"/", func(c echo.Context) error {
+	e.Match(ReadMethods, base, page.index)
+	e.Match(ReadMethods, base+"/", func(c echo.Context) error {
 		return c.Redirect(http.StatusMovedPermanently, base)
 	})
 	g := e.Group(base)
-	g.GET("/healthz", func(c echo.Context) error {
+	g.Match(ReadMethods, "/healthz", func(c echo.Context) error {
 		body := map[string]any{"status": "ok"}
 		if opts.Health != nil {
 			for k, v := range opts.Health() {
@@ -95,7 +100,7 @@ func New(opts Options) *echo.Echo {
 		c.Response().Header().Set("Cache-Control", "no-store")
 		return c.JSON(http.StatusOK, body)
 	})
-	g.GET("/assets/*", page.asset)
+	g.Match(ReadMethods, "/assets/*", page.asset)
 	for _, add := range opts.Routes {
 		add(g)
 	}

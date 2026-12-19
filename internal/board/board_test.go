@@ -248,8 +248,9 @@ func TestRoutes(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := get(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("before the first load: %d", rec.Code)
+	// The page is told to come back when the syncer retries.
+	if rec := get(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "10" {
+		t.Fatalf("before the first load: %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 	_ = store.Set(Build(fixtureRaw(t), config.Default().Board, now))
 	rec := get()
@@ -262,6 +263,11 @@ func TestRoutes(t *testing.T) {
 	}
 	if rec := get("If-None-Match", rec.Header().Get("ETag")); rec.Code != http.StatusNotModified {
 		t.Fatalf("revalidation: %d", rec.Code)
+	}
+	head := httptest.NewRecorder()
+	e.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/workshop/api/board", nil))
+	if head.Code != http.StatusOK || head.Header().Get("ETag") != rec.Header().Get("ETag") {
+		t.Fatalf("HEAD: %d %v", head.Code, head.Header())
 	}
 }
 
@@ -290,13 +296,17 @@ func TestSyncerKeepsLastGoodBoard(t *testing.T) {
 		t.Fatal("want the error")
 	}
 	h := store.Health()
-	if h["board_loaded"] != true || h["board_error"] != "github is down" || h["board_cards"] != 5 {
+	if h["board_loaded"] != true || h["board_failed"] != true || h["board_cards"] != 5 {
 		t.Fatalf("health %v", h)
+	}
+	// healthz is public: the reason stays in the log.
+	if b, _ := json.Marshal(h); strings.Contains(string(b), "github is down") {
+		t.Fatalf("the error text is in health: %s", b)
 	}
 	src.err = nil
 	_ = s.Once(context.Background())
-	if _, ok := store.Health()["board_error"]; ok {
-		t.Fatal("a good reload must clear the error")
+	if _, ok := store.Health()["board_failed"]; ok {
+		t.Fatal("a good reload must clear the failure")
 	}
 }
 
@@ -322,5 +332,67 @@ func TestSyncerRunStops(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("Run did not stop")
+	}
+}
+
+// A hidden card stays hidden whatever the case of the label, and when the
+// label list is cut so that the hidden label may be past the cut.
+func TestHiddenFailsClosed(t *testing.T) {
+	cfg := config.Default().Board
+	open := func(raw Raw) Card {
+		t.Helper()
+		for _, it := range raw.Items {
+			if it.Content != nil && it.Content.Number == 3176 {
+				return buildCard(it, cfg, map[string]bool{}, func(string) int { return 0 })
+			}
+		}
+		t.Fatal("no #3176 in the fixture")
+		return Card{}
+	}
+	raw := fixtureRaw(t)
+	if c := open(raw); c.Hidden || c.Title == "" {
+		t.Fatalf("#3176 is an open card in the fixture: %+v", c)
+	}
+	for i := range raw.Items {
+		if raw.Items[i].Content != nil && raw.Items[i].Content.Number == 3176 {
+			raw.Items[i].Content.Labels.PageInfo.HasNextPage = true
+		}
+	}
+	if c := open(raw); !c.Hidden || c.Title != "" {
+		t.Fatalf("a cut label list must hide the card: %+v", c)
+	}
+	raw = fixtureRaw(t)
+	for i := range raw.Items {
+		if it := raw.Items[i].Content; it != nil && it.Number == 3176 {
+			it.Labels.Nodes = append(it.Labels.Nodes, struct {
+				Name string `json:"name"`
+			}{Name: "TaskUs:Hidden"})
+		}
+	}
+	if c := open(raw); !c.Hidden || c.Title != "" {
+		t.Fatalf("label case must not matter: %+v", c)
+	}
+}
+
+// Each window includes its edge and drops the next second.
+func TestCountDoneEdges(t *testing.T) {
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	for _, tc := range []struct {
+		name string
+		at   time.Duration
+		want Counters
+	}{
+		{"day edge", 24 * time.Hour, Counters{Day: 1, Week: 1, Month: 1}},
+		{"past day", 24*time.Hour + time.Second, Counters{Week: 1, Month: 1}},
+		{"week edge", 7 * 24 * time.Hour, Counters{Week: 1, Month: 1}},
+		{"past week", 7*24*time.Hour + time.Second, Counters{Month: 1}},
+		{"month edge", 30 * 24 * time.Hour, Counters{Month: 1}},
+		{"past month", 30*24*time.Hour + time.Second, Counters{}},
+		{"future clock skew", -time.Minute, Counters{Day: 1, Week: 1, Month: 1}},
+	} {
+		got := countDone(Raw{RecentClosed: []time.Time{ago(tc.at)}}, now)
+		if got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
 	}
 }
