@@ -15,7 +15,6 @@ export interface Block {
   version: string;
   marks_rules: string;
   computed: string;
-  change: string;
   from: string;
   to: string;
   days: number;
@@ -27,22 +26,17 @@ export interface Block {
   components: QualityComponent[];
 }
 
-export interface ReportSummary {
-  name: string;
-  title: string;
+// A past window and its index.
+export interface Window {
   from: string;
   to: string;
   version: string;
   index: number | null;
-  ci_low?: number;
-  ci_high?: number;
 }
 
 export interface Latest {
-  name: string;
-  title: string;
   block: Block;
-  previous?: ReportSummary;
+  previous?: Window;
   delta?: number;
 }
 
@@ -54,22 +48,13 @@ export interface Point {
   ci_low?: number;
   ci_high?: number;
   scores: (number | null)[];
-  report?: string;
 }
 
 export interface QualitySnapshot {
   version: number;
   loaded_at: string;
   latest: Latest | null;
-  reports: ReportSummary[];
   series: Point[];
-  skipped?: string[];
-}
-
-export interface ReportPage {
-  name: string;
-  title: string;
-  html: string;
 }
 
 const months = [
@@ -177,13 +162,10 @@ export function nearest(xs: number[], x: number): number {
   return best;
 }
 
-// The page under /workshop: the board, the quality, or one report.
-export type Route = { page: "board" } | { page: "quality" } | { page: "report"; name: string };
+// The page under /workshop: the board or the quality.
+export type Route = "board" | "quality";
 
 export function route(pathname: string, base = "/workshop"): Route {
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
-  const m = /^\/quality\/([^/]+)$/.exec(rest);
-  if (m?.[1]) return { page: "report", name: decodeURIComponent(m[1]) };
-  if (rest === "/quality") return { page: "quality" };
-  return { page: "board" };
+  return rest === "/quality" ? "quality" : "board";
 }

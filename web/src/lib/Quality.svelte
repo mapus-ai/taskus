@@ -1,6 +1,7 @@
 <script lang="ts">
   // The quality of the service: the index of the latest report with its
-  // interval and change, its trend, the components, and all reports.
+  // interval and change, its trend and the components (the owner's decision
+  // 18 of 20.12.2026: no reports here).
   import { formatCount } from "./board";
   import IndexChart from "./IndexChart.svelte";
   import { plural } from "./plural";
@@ -54,7 +55,6 @@
       1,
     ),
   );
-  const reportHref = (name: string) => `/workshop/quality/${encodeURIComponent(name)}`;
 </script>
 
 <main class="wrap">
@@ -62,15 +62,15 @@
     <h1>Качество</h1>
     {#if block}
       <p class="meta">
-        Сводка за {windowLabel(block.from, block.to)}, методика {block.version}, расчёт {dayLabel(block.computed)}
+        Окно {windowLabel(block.from, block.to)}, методика {block.version}, расчёт {dayLabel(block.computed)}
       </p>
     {/if}
   </div>
 
   {#if !snapshot}
-    <p class="note" role="status">{failed ? "Нет связи с сервером, пробую ещё раз…" : "Загружаю сводки…"}</p>
+    <p class="note" role="status">{failed ? "Нет связи с сервером, пробую ещё раз…" : "Загружаю индекс…"}</p>
   {:else if !latest || !block}
-    <p class="note">Сводок с посчитанным индексом пока нет.</p>
+    <p class="note">Индекс пока не посчитан.</p>
   {:else}
     <section class="head" aria-label="Индекс качества">
       <div class="figure">
@@ -81,7 +81,7 @@
           </p>
           {#if latest.delta !== undefined && latest.previous}
             <p class="sub">
-              {formatDelta(latest.delta)} к прошлой сводке ({latest.previous.index ?? "—"})
+              {formatDelta(latest.delta)} к прошлому расчёту ({latest.previous.index ?? "—"})
             </p>
           {/if}
         {:else}
@@ -150,20 +150,6 @@
       </p>
     </section>
 
-    <section class="reports" aria-labelledby="reports-title">
-      <h2 id="reports-title">Сводки</h2>
-      <ul>
-        {#each snapshot.reports as r (r.name)}
-          <li>
-            <a href={reportHref(r.name)}>
-              <span class="when">{windowLabel(r.from, r.to)}</span>
-              <span class="idx">{r.index ?? "—"}</span>
-              <span class="ver">{r.version}</span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </section>
   {/if}
 </main>
 
@@ -294,37 +280,6 @@
     margin: 16px 0 0;
     color: var(--ink-3);
     font-size: 13px;
-  }
-  .reports {
-    margin-top: 56px;
-    padding-top: 40px;
-    border-top: 1px solid var(--line-soft);
-  }
-  .reports ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    max-width: 520px;
-  }
-  .reports a {
-    display: grid;
-    grid-template-columns: 1fr 48px 32px;
-    gap: 16px;
-    padding: 10px 0;
-    border-top: 1px solid var(--line-soft);
-    color: var(--ink);
-    text-decoration: none;
-  }
-  .reports a:hover .when {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .idx {
-    text-align: right;
-    font-weight: 500;
-  }
-  .ver {
-    color: var(--ink-3);
   }
   @media (max-width: 860px) {
     .head {

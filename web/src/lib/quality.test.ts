@@ -70,9 +70,8 @@ describe("versionRuns", () => {
 
 describe("route", () => {
   it("maps the paths of the workshop", () => {
-    expect(route("/workshop")).toEqual({ page: "board" });
-    expect(route("/workshop/quality")).toEqual({ page: "quality" });
-    expect(route("/workshop/quality/2026-12-18_14d")).toEqual({ page: "report", name: "2026-12-18_14d" });
-    expect(route("/workshop/quality/a/b")).toEqual({ page: "board" });
+    expect(route("/workshop")).toBe("board");
+    expect(route("/workshop/quality")).toBe("quality");
+    expect(route("/workshop/quality/2026-12-18_14d")).toBe("board");
   });
 });

@@ -109,7 +109,7 @@ func run() int {
 			return h
 		},
 		Routes: []func(*echo.Group){board.Routes(store), quality.Routes(reports)},
-		Pages:  []string{"/quality", "/quality/:name"},
+		Pages:  []string{"/quality"},
 	})
 
 	public := &http.Server{

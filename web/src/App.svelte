@@ -4,18 +4,15 @@
   import Board from "./lib/Board.svelte";
   import Header from "./lib/Header.svelte";
   import Quality from "./lib/Quality.svelte";
-  import Report from "./lib/Report.svelte";
   import { route } from "./lib/quality";
 
   const at = route(location.pathname);
-  document.title = at.page === "board" ? "Доска — Мастерская Mapus" : "Качество — Мастерская Mapus";
+  document.title = at === "board" ? "Доска — Мастерская Mapus" : "Качество — Мастерская Mapus";
 </script>
 
-<Header section={at.page === "board" ? "board" : "quality"} />
-{#if at.page === "board"}
+<Header section={at} />
+{#if at === "board"}
   <Board />
-{:else if at.page === "quality"}
-  <Quality />
 {:else}
-  <Report name={at.name} />
+  <Quality />
 {/if}

@@ -19,34 +19,24 @@ import (
 	"github.com/mapus-ai/taskus/internal/server"
 )
 
-// Store holds the latest snapshot and the report pages, ready to serve.
+// Store holds the latest snapshot, ready to serve.
 type Store struct {
 	mu       sync.RWMutex
 	snap     *Snapshot
 	content  []byte
 	body     []byte
 	etag     string
-	pages    map[string][]byte // name -> JSON of the page
 	failedAt time.Time
 }
 
 // Set stores a fresh build; the version grows only when the content changed.
-func (s *Store) Set(snap Snapshot, pages map[string]Page) error {
+func (s *Store) Set(snap Snapshot) error {
 	content, err := json.Marshal(struct {
-		Latest  *Latest   `json:"latest"`
-		Reports []Summary `json:"reports"`
-		Series  []Point   `json:"series"`
-		Skipped []string  `json:"skipped"`
-		Pages   map[string]Page
-	}{snap.Latest, snap.Reports, snap.Series, snap.Skipped, pages})
+		Latest *Latest `json:"latest"`
+		Series []Point `json:"series"`
+	}{snap.Latest, snap.Series})
 	if err != nil {
 		return err
-	}
-	rendered := make(map[string][]byte, len(pages))
-	for name, p := range pages {
-		if rendered[name], err = json.Marshal(p); err != nil {
-			return err
-		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -62,7 +52,7 @@ func (s *Store) Set(snap Snapshot, pages map[string]Page) error {
 		return err
 	}
 	sum := sha256.Sum256(body)
-	s.snap, s.content, s.body, s.pages = &snap, content, body, rendered
+	s.snap, s.content, s.body = &snap, content, body
 	s.etag = `"` + hex.EncodeToString(sum[:12]) + `"`
 	s.failedAt = time.Time{}
 	return nil
@@ -82,14 +72,6 @@ func (s *Store) JSON() ([]byte, string) {
 	return s.body, s.etag
 }
 
-// Page is the JSON of a report page; false when there is no such report.
-func (s *Store) Page(name string) ([]byte, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	p, ok := s.pages[name]
-	return p, ok
-}
-
 // Snapshot is the latest snapshot; nil before the first load.
 func (s *Store) Snapshot() *Snapshot {
 	s.mu.RLock()
@@ -103,7 +85,7 @@ func (s *Store) Health(h map[string]any) {
 	defer s.mu.RUnlock()
 	h["quality_loaded"] = s.snap != nil
 	if s.snap != nil {
-		h["quality_reports"] = len(s.snap.Reports)
+		h["quality_reports"] = s.snap.Reports
 		h["quality_skipped"] = len(s.snap.Skipped)
 	}
 	if !s.failedAt.IsZero() {
@@ -162,17 +144,17 @@ func (s *Syncer) Once(ctx context.Context) error {
 		s.Logger.Warn("quality sync failed", "error", err)
 		return err
 	}
-	snap, pages, errs := Build(raw, now)
+	snap, errs := Build(raw, now)
 	for _, e := range errs {
 		s.Logger.Warn("quality report skipped", "error", e)
 	}
-	if err := s.Store.Set(snap, pages); err != nil {
+	if err := s.Store.Set(snap); err != nil {
 		s.Store.Fail(now)
 		s.Metrics.result("error")
 		return err
 	}
 	s.Metrics.synced(snap, now)
-	s.Logger.Info("quality synced", "reports", len(snap.Reports), "skipped", len(snap.Skipped),
+	s.Logger.Info("quality synced", "reports", snap.Reports, "skipped", len(snap.Skipped),
 		"points", len(snap.Series), "quality_version", s.Store.Snapshot().Version)
 	return nil
 }
@@ -217,12 +199,12 @@ func (m *Metrics) synced(snap Snapshot, now time.Time) {
 		return
 	}
 	m.syncs.WithLabelValues("ok").Inc()
-	m.reports.Set(float64(len(snap.Reports)))
+	m.reports.Set(float64(snap.Reports))
 	m.skipped.Set(float64(len(snap.Skipped)))
 	m.lastOK.Set(float64(now.Unix()))
 }
 
-// Routes serves <base>/api/quality and <base>/api/quality/reports/:name.
+// Routes serves <base>/api/quality.
 func Routes(store *Store) func(g *echo.Group) {
 	return func(g *echo.Group) {
 		g.Match(server.ReadMethods, "/api/quality", func(c echo.Context) error {
@@ -238,14 +220,6 @@ func Routes(store *Store) func(g *echo.Group) {
 				return c.NoContent(http.StatusNotModified)
 			}
 			return c.JSONBlob(http.StatusOK, body)
-		})
-		g.Match(server.ReadMethods, "/api/quality/reports/:name", func(c echo.Context) error {
-			page, ok := store.Page(c.Param("name"))
-			if !ok {
-				return echo.NewHTTPError(http.StatusNotFound)
-			}
-			c.Response().Header().Set("Cache-Control", "no-cache")
-			return c.JSONBlob(http.StatusOK, page)
 		})
 	}
 }

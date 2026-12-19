@@ -22,9 +22,6 @@ type Point struct {
 	CIHigh  *int   `json:"ci_high,omitempty"`
 	// Scores are К1–К7 in order; nil where unknown.
 	Scores [Components]*float64 `json:"scores"`
-	// Report is the name of the report of this window, empty for a point
-	// that only the history file has.
-	Report string `json:"report,omitempty"`
 }
 
 // historyColumns are the columns of index.csv the series needs.
@@ -90,12 +87,12 @@ func ParseHistory(data []byte) ([]Point, error) {
 
 // PointOf is the series point of a report block; false when the block has
 // no index.
-func PointOf(name string, b Block) (Point, bool) {
+func PointOf(b Block) (Point, bool) {
 	if b.Index == nil {
 		return Point{}, false
 	}
 	p := Point{From: b.From, To: b.To, Version: b.Version, Index: *b.Index,
-		CILow: b.CILow, CIHigh: b.CIHigh, Report: name}
+		CILow: b.CILow, CIHigh: b.CIHigh}
 	for i, c := range b.Components {
 		if i < Components {
 			p.Scores[i] = c.Score

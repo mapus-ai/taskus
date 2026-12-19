@@ -132,14 +132,14 @@ func TestSeriesReportReplacesHistory(t *testing.T) {
 	hist, _ := ParseHistory(data)
 	rep, _ := os.ReadFile("testdata/reports/2026-12-18_14d.md")
 	b, _ := ParseReport(string(rep))
-	p, ok := PointOf("2026-12-18_14d", b)
+	p, ok := PointOf(b)
 	if !ok {
 		t.Fatal("point")
 	}
 	short := Point{From: "2026-12-11", To: "2026-12-18", Version: "v3", Index: 1}
 	s := Series(hist, []Point{p, short}, 14)
 	last := s[len(s)-1]
-	if len(s) != 5 || last.Report != "2026-12-18_14d" || *last.Scores[0] != 0.81 {
+	if len(s) != 5 || last.To != "2026-12-18" || last.Index != 71 || *last.Scores[0] != 0.81 {
 		t.Fatalf("series %+v", s)
 	}
 }

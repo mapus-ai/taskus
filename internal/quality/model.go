@@ -6,60 +6,48 @@ import (
 	"time"
 )
 
-// Snapshot is what <base>/api/quality returns.
+// Snapshot is what <base>/api/quality returns: the index and its series.
+// The text of the reports and their list stay inside (the owner's decision
+// 18 of 20.12.2026: the workshop shows the index, К1–К7 and the chart).
 type Snapshot struct {
 	// Version grows when the content changes.
 	Version  int       `json:"version"`
 	LoadedAt time.Time `json:"loaded_at"`
 	// Latest is the newest report with a computed index; nil if none.
 	Latest *Latest `json:"latest"`
-	// Reports are all parsed reports, newest first.
-	Reports []Summary `json:"reports"`
 	// Series is one point per window, oldest first: the history and the
 	// reports, the last calculation of each window, same window length as
 	// the latest report. A line joins only points of one version.
 	Series []Point `json:"series"`
-	// Skipped are reports whose block does not parse (contract broken).
-	Skipped []string `json:"skipped,omitempty"`
+	// Reports counts the parsed reports; Skipped names those whose block
+	// does not parse (contract broken). For health and logs only.
+	Reports int      `json:"-"`
+	Skipped []string `json:"-"`
 }
 
-// Latest is the newest report: its block and the change against the
-// previous report of the same methodology version.
+// Latest is the block of the newest report and the change against the
+// previous report of the same methodology version and window length.
 type Latest struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	Block Block  `json:"block"`
-	// Previous is the report before it; Delta = index - previous index.
-	Previous *Summary `json:"previous,omitempty"`
-	Delta    *int     `json:"delta,omitempty"`
+	Block Block `json:"block"`
+	// Previous is the window before it; Delta = index - previous index.
+	Previous *Window `json:"previous,omitempty"`
+	Delta    *int    `json:"delta,omitempty"`
 }
 
-// Summary is a line of the report list.
-type Summary struct {
-	Name    string `json:"name"`
-	Title   string `json:"title"`
+// Window is a past window and its index.
+type Window struct {
 	From    string `json:"from"`
 	To      string `json:"to"`
 	Version string `json:"version"`
 	Index   *int   `json:"index"`
-	CILow   *int   `json:"ci_low,omitempty"`
-	CIHigh  *int   `json:"ci_high,omitempty"`
 }
 
-// Page is a report rendered for its own page.
-type Page struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	HTML  string `json:"html"`
-}
-
-// Build parses the reports and merges the series. Pages are keyed by name.
-func Build(raw Raw, now time.Time) (Snapshot, map[string]Page, []error) {
+// Build parses the reports and merges the series.
+func Build(raw Raw, now time.Time) (Snapshot, []error) {
 	snap := Snapshot{LoadedAt: now}
-	pages := map[string]Page{}
 	var errs []error
 	type parsed struct {
-		sum   Summary
+		name  string
 		block Block
 	}
 	var ok []parsed
@@ -70,30 +58,19 @@ func Build(raw Raw, now time.Time) (Snapshot, map[string]Page, []error) {
 			errs = append(errs, &ReportError{Name: f.Name, Err: err})
 			continue
 		}
-		html, title, err := Render(f.Text)
-		if err != nil {
-			snap.Skipped = append(snap.Skipped, f.Name)
-			errs = append(errs, &ReportError{Name: f.Name, Err: err})
-			continue
-		}
-		pages[f.Name] = Page{Name: f.Name, Title: title, HTML: html}
-		ok = append(ok, parsed{
-			sum: Summary{Name: f.Name, Title: title, From: b.From, To: b.To, Version: b.Version,
-				Index: b.Index, CILow: b.CILow, CIHigh: b.CIHigh},
-			block: b,
-		})
+		ok = append(ok, parsed{name: f.Name, block: b})
 	}
+	snap.Reports = len(ok)
 	// Newest first: by window end, then by name.
 	slices.SortFunc(ok, func(a, b parsed) int {
-		if c := strings.Compare(b.sum.To, a.sum.To); c != 0 {
+		if c := strings.Compare(b.block.To, a.block.To); c != 0 {
 			return c
 		}
-		return strings.Compare(b.sum.Name, a.sum.Name)
+		return strings.Compare(b.name, a.name)
 	})
 	var points []Point
 	for _, p := range ok {
-		snap.Reports = append(snap.Reports, p.sum)
-		if pt, has := PointOf(p.sum.Name, p.block); has {
+		if pt, has := PointOf(p.block); has {
 			points = append(points, pt)
 		}
 	}
@@ -101,12 +78,12 @@ func Build(raw Raw, now time.Time) (Snapshot, map[string]Page, []error) {
 		if p.block.Index == nil {
 			continue
 		}
-		latest := &Latest{Name: p.sum.Name, Title: p.sum.Title, Block: p.block}
+		latest := &Latest{Block: p.block}
 		for _, q := range ok[i+1:] {
 			if q.block.Index != nil && q.block.Version == p.block.Version && q.block.Days == p.block.Days {
-				prev := q.sum
 				d := *p.block.Index - *q.block.Index
-				latest.Previous, latest.Delta = &prev, &d
+				latest.Previous = &Window{From: q.block.From, To: q.block.To, Version: q.block.Version, Index: q.block.Index}
+				latest.Delta = &d
 				break
 			}
 		}
@@ -127,7 +104,7 @@ func Build(raw Raw, now time.Time) (Snapshot, map[string]Page, []error) {
 		days = snap.Latest.Block.Days
 	}
 	snap.Series = Series(history, points, days)
-	return snap, pages, errs
+	return snap, errs
 }
 
 // ReportError names the report whose block does not parse.
