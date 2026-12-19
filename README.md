@@ -40,7 +40,7 @@ the local service.
 ```bash
 go vet ./... && go test -race ./...
 golangci-lint run          # v2, config .golangci.yml
-go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 (cd web && npm run check && npm test)
 ```
 
@@ -67,6 +67,12 @@ sudo /opt/sites/taskus-t/stand.sh deploy <commit-sha>   # or: deploy main
 sudo /opt/sites/taskus-t/stand.sh status
 sudo /opt/sites/taskus-t/stand.sh rollback
 ```
+
+**Threat model.** `stand.sh` runs as root and replaces itself from the release
+it deploys, and the release is whatever CI built from `main`. So everything
+merged into `main` becomes root code on buddy at the next deploy: before
+production `main` must be protected (pull requests only, green CI), and the
+actions of the workflow are pinned by commit.
 
 `stand.sh` takes an installation token of the app narrowed to Contents: read on
 this repository, downloads the release, checks `SHA256SUMS`, builds the runtime
