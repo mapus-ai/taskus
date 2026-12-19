@@ -51,12 +51,28 @@ app_jwt() {
 }
 
 # curl with "Authorization: Bearer <secret>" passed on stdin, not argv.
+# Exactly one Accept header: with two, GitHub answers an asset request with
+# its JSON description instead of the file.
+gh_request() {
+  local secret=$1 accept=$2
+  shift 2
+  curl -fsS --proto =https --retry 3 --max-time 120 \
+    -H "Accept: $accept" -H "X-GitHub-Api-Version: 2022-11-28" \
+    -H "User-Agent: taskus-stand" --config - "$@" <<<"header = \"Authorization: Bearer $secret\""
+}
+
 gh_curl() {
   local secret=$1
   shift
-  curl -fsS --proto =https --retry 3 --max-time 120 \
-    -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" \
-    -H "User-Agent: taskus-stand" --config - "$@" <<<"header = \"Authorization: Bearer $secret\""
+  gh_request "$secret" application/vnd.github+json "$@"
+}
+
+# A release asset: the API redirects to storage; curl drops the
+# Authorization header when the redirect leaves api.github.com.
+gh_asset() {
+  local secret=$1
+  shift
+  gh_request "$secret" application/octet-stream -L "$@"
 }
 
 TOKEN=
@@ -99,7 +115,7 @@ download() {
   for name in "${ASSETS[@]}"; do
     id=$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .id' <<<"$release") ||
       die "release taskus-$sha has no $name"
-    gh_curl "$TOKEN" -L -H "Accept: application/octet-stream" -o "$tmp/$name" \
+    gh_asset "$TOKEN" -o "$tmp/$name" \
       "$API/repos/$REPO/releases/assets/$id"
   done
   (cd "$tmp" && sha256sum --quiet -c SHA256SUMS) || die "checksum mismatch in release $sha"
