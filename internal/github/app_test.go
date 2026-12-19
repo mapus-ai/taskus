@@ -96,7 +96,7 @@ func (f *fakeGitHub) handler(t *testing.T) http.Handler {
 		_ = json.Unmarshal(data, &f.lastReq)
 		n := f.issued.Add(1)
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_" + string(rune('a'+n)), "expires_at": f.expires})
+		_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_" + string('a'+n), "expires_at": f.expires})
 	})
 	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, r *http.Request) {
 		if f.graphql != nil {
