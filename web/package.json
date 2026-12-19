@@ -1,0 +1,20 @@
+{
+  "name": "taskus-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/keep-dist.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tsconfig/svelte": "^5.0.9",
+    "svelte": "^5.62.0",
+    "svelte-check": "^4.8.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,15 @@
+:root {
+  --ink: #15222e;
+  --muted: #667380;
+  --line: #cddcea;
+  --tint: #f4f7fb;
+  --brand: #2b5f92;
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: #fff;
+}
+
+body {
+  margin: 0;
+}

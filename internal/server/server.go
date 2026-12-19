@@ -1,0 +1,206 @@
+// Package server is the public HTTP side of taskus: the page, its assets and
+// the JSON it reads, all under one base path (/workshop) behind nginx.
+package server
+
+import (
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+	"golang.org/x/time/rate"
+
+	"github.com/mapus-ai/taskus/internal/metrics"
+)
+
+// ContentSecurityPolicy allows only the service's own files: no inline
+// scripts or styles, no frames, no forms, no foreign hosts.
+const ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
+	"frame-ancestors 'none'; object-src 'none'"
+
+// Options configure the server.
+type Options struct {
+	BasePath string
+	NoIndex  bool
+	// Static is the built page: index.html and assets/.
+	Static  fs.FS
+	Logger  *slog.Logger
+	Metrics *metrics.HTTP
+	// Health reports the state shown at /healthz; nil means just "ok".
+	Health func() map[string]any
+	// Routes adds routes of later parts (board, quality) to the base group.
+	Routes []func(g *echo.Group)
+}
+
+// New builds the Echo application.
+func New(opts Options) *echo.Echo {
+	e := echo.New()
+	e.HideBanner = true
+	e.HidePort = true
+	// nginx sets X-Real-IP; it is trusted only from loopback and private
+	// networks (Echo default), which is where nginx and docker talk.
+	e.IPExtractor = echo.ExtractIPFromRealIPHeader()
+	e.HTTPErrorHandler = errorHandler(opts.Logger)
+
+	e.Use(middleware.Recover())
+	e.Use(requestLog(opts.Logger, opts.BasePath))
+	if opts.Metrics != nil {
+		e.Use(opts.Metrics.Middleware())
+	}
+	e.Use(middleware.SecureWithConfig(middleware.SecureConfig{
+		XSSProtection:         "",
+		ContentTypeNosniff:    "nosniff",
+		XFrameOptions:         "DENY",
+		ContentSecurityPolicy: ContentSecurityPolicy,
+		ReferrerPolicy:        "strict-origin-when-cross-origin",
+	}))
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			h := c.Response().Header()
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			h.Set("Cross-Origin-Resource-Policy", "same-origin")
+			if opts.NoIndex {
+				h.Set("X-Robots-Tag", "noindex, nofollow")
+			}
+			return next(c)
+		}
+	})
+	// Nothing here takes a body yet; the webhook (step 3) sets its own limit.
+	e.Use(middleware.BodyLimit("64K"))
+	e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+			Rate: rate.Limit(20), Burst: 60, ExpiresIn: 3 * time.Minute,
+		}),
+	}))
+
+	base := opts.BasePath
+	page := newPage(opts.Static, opts.Logger)
+	e.GET(base, page.index)
+	e.GET(base+"/", func(c echo.Context) error {
+		return c.Redirect(http.StatusMovedPermanently, base)
+	})
+	g := e.Group(base)
+	g.GET("/healthz", func(c echo.Context) error {
+		body := map[string]any{"status": "ok"}
+		if opts.Health != nil {
+			for k, v := range opts.Health() {
+				body[k] = v
+			}
+		}
+		c.Response().Header().Set("Cache-Control", "no-store")
+		return c.JSON(http.StatusOK, body)
+	})
+	g.GET("/assets/*", page.asset)
+	for _, add := range opts.Routes {
+		add(g)
+	}
+	return e
+}
+
+// page serves index.html and the hashed assets of the built frontend.
+type page struct {
+	static    fs.FS
+	indexHTML []byte
+}
+
+// placeholder answers when the binary was built without the frontend
+// (go test, go run before npm run build).
+const placeholder = `<!doctype html><html lang="ru"><meta charset="utf-8">` +
+	`<title>taskus</title><p>Страница не собрана: npm run build в web/.</p></html>`
+
+func newPage(static fs.FS, logger *slog.Logger) *page {
+	p := &page{static: static, indexHTML: []byte(placeholder)}
+	if static == nil {
+		return p
+	}
+	if data, err := fs.ReadFile(static, "index.html"); err == nil {
+		p.indexHTML = data
+	} else if logger != nil {
+		logger.Warn("frontend not built, serving a placeholder page", "error", err)
+	}
+	return p
+}
+
+func (p *page) index(c echo.Context) error {
+	// The page itself is tiny and names hashed assets: always revalidate it,
+	// so a new release shows up at once.
+	c.Response().Header().Set("Cache-Control", "no-cache")
+	return c.HTMLBlob(http.StatusOK, p.indexHTML)
+}
+
+func (p *page) asset(c echo.Context) error {
+	if p.static == nil {
+		return echo.ErrNotFound
+	}
+	name := path.Clean("assets/" + c.Param("*"))
+	if !strings.HasPrefix(name, "assets/") {
+		return echo.ErrNotFound
+	}
+	st, err := fs.Stat(p.static, name)
+	if err != nil || st.IsDir() {
+		return echo.ErrNotFound
+	}
+	// Vite puts a content hash into every asset name.
+	c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeFileFS(c.Response(), c.Request(), p.static, name)
+	return nil
+}
+
+// errorHandler answers errors as short JSON and logs the unexpected ones.
+func errorHandler(logger *slog.Logger) echo.HTTPErrorHandler {
+	return func(err error, c echo.Context) {
+		if c.Response().Committed {
+			return
+		}
+		code := http.StatusInternalServerError
+		msg := http.StatusText(code)
+		var he *echo.HTTPError
+		if errors.As(err, &he) {
+			code = he.Code
+			if s, ok := he.Message.(string); ok {
+				msg = s
+			} else {
+				msg = http.StatusText(code)
+			}
+		} else if logger != nil {
+			logger.Error("request failed", "path", c.Request().URL.Path, "error", err)
+		}
+		if c.Request().Method == http.MethodHead {
+			_ = c.NoContent(code)
+			return
+		}
+		_ = c.JSON(code, map[string]string{"error": msg})
+	}
+}
+
+// requestLog writes one JSON line per request; health checks are skipped,
+// the container probes them every 30 s.
+func requestLog(logger *slog.Logger, base string) echo.MiddlewareFunc {
+	health := base + "/healthz"
+	return middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
+		Skipper:      func(c echo.Context) bool { return logger == nil || c.Request().URL.Path == health },
+		LogStatus:    true,
+		LogURIPath:   true,
+		LogMethod:    true,
+		LogLatency:   true,
+		LogRemoteIP:  true,
+		LogUserAgent: true,
+		LogError:     true,
+		LogValuesFunc: func(_ echo.Context, v middleware.RequestLoggerValues) error {
+			attrs := []any{
+				"method", v.Method, "path", v.URIPath, "status", v.Status,
+				"latency_ms", v.Latency.Milliseconds(), "ip", v.RemoteIP, "user_agent", v.UserAgent,
+			}
+			if v.Error != nil {
+				attrs = append(attrs, "error", v.Error.Error())
+			}
+			logger.Info("request", attrs...)
+			return nil
+		},
+	})
+}

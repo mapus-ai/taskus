@@ -1,0 +1,148 @@
+// Command taskus serves the Mapus task board and quality showcase at /workshop.
+//
+//	taskus -config /config/config.yml   # run the service
+//	taskus -config ... -healthcheck     # probe the running service (container health check)
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/mapus-ai/taskus/internal/config"
+	"github.com/mapus-ai/taskus/internal/metrics"
+	"github.com/mapus-ai/taskus/internal/server"
+	"github.com/mapus-ai/taskus/web"
+)
+
+// version is set at build time: -ldflags "-X main.version=<commit>".
+var version = "dev"
+
+func main() {
+	os.Exit(run())
+}
+
+func run() int {
+	configPath := flag.String("config", os.Getenv("TASKUS_CONFIG"), "path to the YAML config (env TASKUS_CONFIG)")
+	healthcheck := flag.Bool("healthcheck", false, "probe /healthz of the local service and exit 0 or 1")
+	showVersion := flag.Bool("version", false, "print the build version and exit")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(version)
+		return 0
+	}
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if *healthcheck {
+		return probe(cfg)
+	}
+
+	logger := newLogger(cfg)
+	logger.Info("starting", "listen", cfg.Listen, "metrics_listen", cfg.MetricsListen, "base_path", cfg.BasePath)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reg := metrics.NewRegistry(version, cfg.Stand)
+	app := server.New(server.Options{
+		BasePath: cfg.BasePath,
+		NoIndex:  cfg.NoIndex,
+		Static:   web.Dist(),
+		Logger:   logger,
+		Metrics:  metrics.NewHTTP(reg),
+		Health: func() map[string]any {
+			return map[string]any{"version": version, "stand": cfg.Stand}
+		},
+	})
+
+	public := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           app,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+	internal := &http.Server{
+		Addr:              cfg.MetricsListen,
+		Handler:           metrics.Handler(reg),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      30 * time.Second,
+	}
+
+	errc := make(chan error, 2)
+	for _, srv := range []*http.Server{public, internal} {
+		go func() {
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- fmt.Errorf("listen %s: %w", srv.Addr, err)
+			}
+		}()
+	}
+
+	code := 0
+	select {
+	case <-ctx.Done():
+		logger.Info("stopping")
+	case err := <-errc:
+		logger.Error("server failed", "error", err)
+		code = 1
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, srv := range []*http.Server{public, internal} {
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("shutdown", "addr", srv.Addr, "error", err)
+		}
+	}
+	return code
+}
+
+func newLogger(cfg config.Config) *slog.Logger {
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(cfg.LogLevel)) // validated by config.Load
+	h := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})
+	return slog.New(h).With("service", "taskus", "stand", cfg.Stand, "version", version)
+}
+
+// probe asks the running service for /healthz on the loopback: the runtime
+// image has no shell and no curl.
+func probe(cfg config.Config) int {
+	_, port, err := net.SplitHostPort(cfg.Listen)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	url := "http://" + net.JoinHostPort("127.0.0.1", port) + cfg.BasePath + "/healthz"
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "healthz:", resp.Status)
+		return 1
+	}
+	return 0
+}
