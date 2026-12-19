@@ -54,9 +54,14 @@
     margin: 0;
     font-size: 14px;
     font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+  @media (max-width: 1500px) {
+    h2 {
+      font-size: 13px;
+    }
   }
   .count {
     margin-left: auto;
