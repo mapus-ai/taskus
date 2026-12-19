@@ -169,9 +169,13 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return base.RoundTrip(req)
 }
 
+// setHeaders signs the request. A caller's Accept stays: the raw media type
+// (application/vnd.github.raw) is how a file comes as itself, not as JSON.
 func setHeaders(req *http.Request, token string) {
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/vnd.github+json")
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "application/vnd.github+json")
+	}
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("User-Agent", "taskus")
 	if req.Body != nil && req.Header.Get("Content-Type") == "" {
