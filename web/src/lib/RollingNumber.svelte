@@ -62,7 +62,10 @@
 </span>
 
 <style>
+  /* relative: the hidden text is placed inside the number, not at the edge
+     of the sideways-scrolling columns, where it would widen the page. */
   .number {
+    position: relative;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
