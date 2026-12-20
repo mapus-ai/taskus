@@ -3,7 +3,8 @@
 The Mapus workshop: the task board of the team and the service quality,
 shown at `https://mapus.ai/workshop` (test: `https://t.mapus.ai/workshop`).
 
-A service of its own: no code, database or bus shared with Mapus. The source of
+A service of its own: no code, database or bus shared with Mapus (only the
+shared style sheet, below). The source of
 truth is GitHub, read through the GitHub App `mapus-taskus` (read only). State
 lives in memory; after a restart the service loads everything again.
 
@@ -22,6 +23,7 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 | `internal/board` | the project board: GraphQL reads, counters, hidden cards, `/api/board` |
 | `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality` |
 | `internal/metrics` | Prometheus registry on a separate listener |
+| `internal/sitecss` | the address of the shared style sheet of mapus, numbered by its contents |
 | `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
 | `deploy/` | runtime image, compose project and `stand.sh` for buddy |
 | `.github/workflows/ci.yml` | checks on every PR; a release per commit on `main` |
@@ -47,6 +49,28 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 ```
 
 Tests never touch the network: GitHub answers come from fixtures.
+
+## Shared style sheet
+
+Fonts (Onest), colours, the grid and the text roles of the page come from the
+shared style sheet of mapus, `static/css/site.css` (plan
+[3309](https://github.com/mapus-ai/mapus/blob/main/todo/plans/3309-redesign.md),
+mapus#3311): the home page of mapus and the workshop look as one. The
+components keep only their own rules.
+
+- `web/index.html` links `/static/css/site.css`; Vite leaves the address alone.
+- nginx and browsers keep `/static` for a long time, keyed by the full address.
+  So the server answers the page with `/static/css/<number>/site.css`, where
+  the number is the CRC-32 of the file the stand of mapus serves (nginx drops
+  it): `deploy/compose.yml` mounts `static/css` of the stand's mapus read only
+  (`/opt/sites/mapus.ai/t/static/css` on t, `.../www/static/css` on prod), and
+  `internal/sitecss` takes the sum again when the file changes. `/healthz`
+  shows the address in `site_css`.
+- If the file cannot be read, the page
+  links the plain address and the log says so once.
+- On a deploy mapus goes first: the workshop links a file the stand must
+  already have.
+- `npm run dev` proxies `/static` to mapus.ai.
 
 ## Configuration
 

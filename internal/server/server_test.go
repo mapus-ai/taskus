@@ -257,3 +257,26 @@ func TestPages(t *testing.T) {
 		}
 	}
 }
+
+// The page names the shared style sheet of mapus by its plain address; the
+// server answers with the numbered one, on every page path.
+func TestIndexLinksTheNumberedSiteCSS(t *testing.T) {
+	page := fstest.MapFS{"index.html": {Data: []byte(
+		`<!doctype html><link rel="stylesheet" href="/static/css/site.css" /><title>t</title>`)}}
+	href := "/static/css/123/site.css"
+	e := New(Options{
+		BasePath: "/workshop", Static: page, Pages: []string{"/quality"},
+		SiteCSS: func() string { return href },
+	})
+	for _, path := range []string{"/workshop", "/workshop/quality"} {
+		body := get(t, e, path).Body.String()
+		if !strings.Contains(body, `href="/static/css/123/site.css"`) || strings.Contains(body, `href="/static/css/site.css"`) {
+			t.Fatalf("%s: %q", path, body)
+		}
+	}
+	// Without a readable sheet the plain address stays.
+	href = "/static/css/site.css"
+	if body := get(t, e, "/workshop").Body.String(); !strings.Contains(body, `href="/static/css/site.css"`) {
+		t.Fatalf("plain: %q", body)
+	}
+}

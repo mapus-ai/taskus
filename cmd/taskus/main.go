@@ -26,6 +26,7 @@ import (
 	"github.com/mapus-ai/taskus/internal/metrics"
 	"github.com/mapus-ai/taskus/internal/quality"
 	"github.com/mapus-ai/taskus/internal/server"
+	"github.com/mapus-ai/taskus/internal/sitecss"
 	"github.com/mapus-ai/taskus/web"
 )
 
@@ -101,6 +102,7 @@ func run() int {
 		go syncer.Run(ctx)
 	}
 
+	sheet := sitecss.New(cfg.SiteCSSFile, logger)
 	app := server.New(server.Options{
 		BasePath: cfg.BasePath,
 		NoIndex:  cfg.NoIndex,
@@ -111,10 +113,12 @@ func run() int {
 			h := store.Health()
 			reports.Health(h)
 			h["version"], h["stand"] = version, cfg.Stand
+			h["site_css"] = sheet.Href()
 			return h
 		},
-		Routes: append(routes, quality.Routes(reports)),
-		Pages:  []string{"/quality"},
+		Routes:  append(routes, quality.Routes(reports)),
+		Pages:   []string{"/quality"},
+		SiteCSS: sheet.Href,
 	})
 
 	public := &http.Server{

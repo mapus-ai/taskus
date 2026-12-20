@@ -2,7 +2,8 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vitest/config";
 
 // The page lives under /workshop behind nginx; the Go server serves dist/
-// from the binary. `npm run dev` proxies the JSON to a local taskus.
+// from the binary. `npm run dev` proxies the JSON to a local taskus and
+// /static (the shared style sheet of mapus) to mapus.ai.
 export default defineConfig({
   base: "/workshop/",
   plugins: [svelte()],
@@ -20,6 +21,8 @@ export default defineConfig({
     proxy: {
       "/workshop/api": "http://127.0.0.1:8080",
       "/workshop/healthz": "http://127.0.0.1:8080",
+      // The shared style sheet and its fonts live in mapus.
+      "/static": { target: "https://mapus.ai", changeOrigin: true },
     },
   },
   test: {

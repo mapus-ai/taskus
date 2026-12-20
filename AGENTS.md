@@ -37,4 +37,4 @@ no deletion from S3.
   CSP is `default-src 'self'`. Dynamic styles go through `style:` directives
   (CSSOM), never a `style` attribute string.
 - Text from GitHub (titles) is rendered as text, never as HTML.
-- Fonts are files of the repository (`web/src/fonts`, OFL); no CDN.
+- Fonts are files, no CDN: Onest comes with the shared style sheet of mapus (`static/fonts/site/` there, OFL; README, «Shared style sheet»).

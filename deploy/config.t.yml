@@ -5,6 +5,9 @@ metrics_listen: ":9090"
 base_path: /workshop
 noindex: true
 log_level: info
+# The shared style sheet of mapus (deploy/compose.yml mounts static/css of
+# the stand's mapus here).
+site_css_file: /mapus/css/site.css
 
 github:
   app_id: 6302938

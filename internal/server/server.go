@@ -3,6 +3,7 @@
 package server
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/mapus-ai/taskus/internal/metrics"
+	"github.com/mapus-ai/taskus/internal/sitecss"
 )
 
 // ContentSecurityPolicy allows only the service's own files: no inline
@@ -46,6 +48,10 @@ type Options struct {
 	// Pages are the page paths under BasePath the frontend draws itself
 	// (for example /quality/:name): they answer with index.html.
 	Pages []string
+	// SiteCSS is the address of the shared style sheet of mapus
+	// (internal/sitecss); index.html names it sitecss.Plain, and the page
+	// answers with this address instead. Nil keeps the plain one.
+	SiteCSS func() string
 }
 
 // New builds the Echo application.
@@ -95,6 +101,7 @@ func New(opts Options) *echo.Echo {
 
 	base := opts.BasePath
 	page := newPage(opts.Static, opts.Logger)
+	page.siteCSS = opts.SiteCSS
 	e.Match(ReadMethods, base, page.index)
 	e.Match(ReadMethods, base+"/", func(c echo.Context) error {
 		return c.Redirect(http.StatusMovedPermanently, base)
@@ -124,6 +131,7 @@ func New(opts Options) *echo.Echo {
 type page struct {
 	static    fs.FS
 	indexHTML []byte
+	siteCSS   func() string
 }
 
 // placeholder answers when the binary was built without the frontend
@@ -148,7 +156,13 @@ func (p *page) index(c echo.Context) error {
 	// The page itself is tiny and names hashed assets: always revalidate it,
 	// so a new release shows up at once.
 	c.Response().Header().Set("Cache-Control", "no-cache")
-	return c.HTMLBlob(http.StatusOK, p.indexHTML)
+	body := p.indexHTML
+	if p.siteCSS != nil {
+		if href := p.siteCSS(); href != sitecss.Plain {
+			body = bytes.Replace(body, []byte(`href="`+sitecss.Plain+`"`), []byte(`href="`+href+`"`), 1)
+		}
+	}
+	return c.HTMLBlob(http.StatusOK, body)
 }
 
 // route is index.html for a page path. Echo lets a last :param take the
