@@ -163,8 +163,13 @@ func TestBodyLimit(t *testing.T) {
 
 // The policy text itself is the contract: a weaker constant must fail here.
 func TestContentSecurityPolicyText(t *testing.T) {
-	const want = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
-		"frame-ancestors 'none'; object-src 'none'"
+	const mirrors = "https://mc.yandex.ru https://mc.yandex.com https://mc.yandex.by " +
+		"https://mc.yandex.kz https://mc.yandex.md https://mc.yandex.uz"
+	const want = "default-src 'self'; " +
+		"script-src 'self' " + mirrors + "; " +
+		"img-src 'self' " + mirrors + "; " +
+		"connect-src 'self' " + mirrors + "; " +
+		"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 	if ContentSecurityPolicy != want {
 		t.Fatalf("CSP changed:\n got %q\nwant %q", ContentSecurityPolicy, want)
 	}

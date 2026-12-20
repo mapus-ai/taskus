@@ -20,10 +20,21 @@ import (
 	"github.com/mapus-ai/taskus/internal/sitecss"
 )
 
-// ContentSecurityPolicy allows only the service's own files: no inline
-// scripts or styles, no frames, no forms, no foreign hosts.
-const ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
-	"frame-ancestors 'none'; object-src 'none'"
+// metrikaHosts are the mirrors of the Yandex Metrika counter (web/src/lib/metrika.ts,
+// mapus-ai/mapus#3350). The counter picks the mirror by the visitor's country,
+// so one host is not enough: the list is the one of Mapus
+// (lib/security_headers.py there, measured on its production 22.09.2026).
+const metrikaHosts = "https://mc.yandex.ru https://mc.yandex.com https://mc.yandex.by " +
+	"https://mc.yandex.kz https://mc.yandex.md https://mc.yandex.uz"
+
+// ContentSecurityPolicy allows the service's own files and the Metrika
+// counter: its script, its pixel and its requests. No inline scripts or
+// styles, no frames, no forms, no other foreign hosts.
+const ContentSecurityPolicy = "default-src 'self'; " +
+	"script-src 'self' " + metrikaHosts + "; " +
+	"img-src 'self' " + metrikaHosts + "; " +
+	"connect-src 'self' " + metrikaHosts + "; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 
 // HookPath is the webhook of the GitHub App under the base path (prod only).
 const HookPath = "/hook/github"
