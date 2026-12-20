@@ -5,7 +5,9 @@
   // is the current item, and its pages are a second row under the bar
   // (variant М1 of the plan, mapus todo/plans/3309-redesign.md) instead of
   // the drop-down the other pages have. No sign-in here: taskus has no users.
+  // The items -- menu.ts: no nested item repeats its top item's link.
   import { base } from "./base";
+  import { aboutHref, aboutItems, productionItems } from "./menu";
   // The full logo of Mapus (static/images/logo-ink.png of mapus), a copy:
   // Vite fingerprints it under <base>/assets/.
   import logo from "../logo-ink.png";
@@ -23,16 +25,13 @@
         <li><a href="/">Главная</a></li>
         <li><a href={base} aria-current="page">Производство</a></li>
         <!-- «О проекте» и его страницы (слово владельца 20.12.2026): здесь,
-             как и на страницах Mapus, -- списком по наведению и фокусу.
-             «Возможности» -- его подраздел, не пункт верхнего ряда. -->
+             как и на страницах Mapus, -- списком по наведению и фокусу. -->
         <li class="site-bar-has-sub">
-          <a href="/about">О проекте<span class="site-bar-caret" aria-hidden="true"></span></a>
+          <a href={aboutHref}>О проекте<span class="site-bar-caret" aria-hidden="true"></span></a>
           <ul class="site-bar-sub" aria-label="О проекте">
-            <li><a href="/about">О проекте</a></li>
-            <li><a href="/about/features">Возможности</a></li>
-            <li><a href="/terms">Пользовательское соглашение</a></li>
-            <li><a href="/terms/paid-services-terms">Условия платных услуг</a></li>
-            <li><a href="/privacy">Персональные данные</a></li>
+            {#each aboutItems as item (item.href)}
+              <li><a href={item.href}>{item.label}</a></li>
+            {/each}
           </ul>
         </li>
       </ul>
@@ -41,7 +40,8 @@
 </header>
 <nav class="site-subbar" aria-label="Производство">
   <div class="site-wrap site-subbar-row">
-    <a href={base} aria-current={section === "board" ? "page" : undefined}>Доска</a>
-    <a href="{base}/quality" aria-current={section === "quality" ? "page" : undefined}>Качество</a>
+    {#each productionItems(base) as item (item.href)}
+      <a href={item.href} aria-current={section === item.section ? "page" : undefined}>{item.label}</a>
+    {/each}
   </div>
 </nav>
