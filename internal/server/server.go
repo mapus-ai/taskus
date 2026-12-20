@@ -28,12 +28,16 @@ const metrikaHosts = "https://mc.yandex.ru https://mc.yandex.com https://mc.yand
 	"https://mc.yandex.kz https://mc.yandex.md https://mc.yandex.uz"
 
 // ContentSecurityPolicy allows the service's own files and the Metrika
-// counter: its script, its pixel and its requests. No inline scripts or
-// styles, no frames, no forms, no other foreign hosts.
+// counter: its script, its pixel, its requests and its frame (the counter
+// syncs its cookie in a hidden iframe of mc.yandex.*; without frame-src the
+// browser falls back to default-src and logs a violation on every page —
+// seen on t 20.12.2026). frame-src is the one of Mapus, word for word. No
+// inline scripts or styles, no forms, no other foreign hosts.
 const ContentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self' " + metrikaHosts + "; " +
 	"img-src 'self' " + metrikaHosts + "; " +
 	"connect-src 'self' " + metrikaHosts + "; " +
+	"frame-src 'self' " + metrikaHosts + "; " +
 	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 
 // HookPath is the webhook of the GitHub App under the base path (prod only).

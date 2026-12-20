@@ -169,6 +169,7 @@ func TestContentSecurityPolicyText(t *testing.T) {
 		"script-src 'self' " + mirrors + "; " +
 		"img-src 'self' " + mirrors + "; " +
 		"connect-src 'self' " + mirrors + "; " +
+		"frame-src 'self' " + mirrors + "; " +
 		"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
 	if ContentSecurityPolicy != want {
 		t.Fatalf("CSP changed:\n got %q\nwant %q", ContentSecurityPolicy, want)

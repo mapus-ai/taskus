@@ -35,7 +35,7 @@ no deletion from S3.
 
 - Svelte 5 with runes, TypeScript strict. No inline scripts or styles: the
   CSP is `default-src 'self'` plus the Yandex Metrika mirrors in
-  `script-src`, `img-src`, `connect-src` (`internal/server/server.go`, mapus#3350;
+  `script-src`, `img-src`, `connect-src`, `frame-src` (`internal/server/server.go`, mapus#3350;
   the counter loads from a module, `web/src/lib/metrika.ts`). Dynamic styles go through `style:` directives
   (CSSOM), never a `style` attribute string.
 - Text from GitHub (titles) is rendered as text, never as HTML.
