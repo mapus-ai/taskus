@@ -16,8 +16,11 @@ import (
 type sseEvent struct{ id, name, data string }
 
 // sseReader reads events from a stream answer, one at a time.
+// sseReader is one open stream; the body is closed at the end of the test.
 type sseReader struct {
-	sc *bufio.Scanner
+	status int
+	header http.Header
+	sc     *bufio.Scanner
 }
 
 func (r *sseReader) next(t *testing.T) sseEvent {
@@ -52,7 +55,7 @@ func streamServer(t *testing.T, store *Store, g *gate, pulseEvery time.Duration)
 	return srv
 }
 
-func open(t *testing.T, ctx context.Context, url, last string) (*http.Response, *sseReader) {
+func open(t *testing.T, ctx context.Context, url, last string) *sseReader {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url+"/events", nil)
 	if last != "" {
@@ -63,7 +66,7 @@ func open(t *testing.T, ctx context.Context, url, last string) (*http.Response, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
-	return resp, &sseReader{sc: bufio.NewScanner(resp.Body)}
+	return &sseReader{status: resp.StatusCode, header: resp.Header, sc: bufio.NewScanner(resp.Body)}
 }
 
 func TestStream(t *testing.T) {
@@ -73,17 +76,17 @@ func TestStream(t *testing.T) {
 	defer cancel()
 
 	// Before the first load: 503, the page falls back to /api/board.
-	if resp, _ := open(t, ctx, srv.URL, ""); resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("before load: %d", resp.StatusCode)
+	if r := open(t, ctx, srv.URL, ""); r.status != http.StatusServiceUnavailable {
+		t.Fatalf("before load: %d", r.status)
 	}
 
 	first := snap(map[string][]string{"Todo": {"a", "b"}, "Ready": {"x"}})
 	if _, err := store.Set(*first); err != nil {
 		t.Fatal(err)
 	}
-	resp, r := open(t, ctx, srv.URL, "")
-	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") || resp.Header.Get("X-Accel-Buffering") != "no" {
-		t.Fatalf("headers %v", resp.Header)
+	r := open(t, ctx, srv.URL, "")
+	if ct := r.header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") || r.header.Get("X-Accel-Buffering") != "no" {
+		t.Fatalf("headers %v", r.header)
 	}
 	s := r.next(t)
 	var got Snapshot
@@ -109,13 +112,13 @@ func TestStream(t *testing.T) {
 	}
 
 	// Back after a drop at the move: only the head after it.
-	_, r2 := open(t, ctx, srv.URL, moved.id)
+	r2 := open(t, ctx, srv.URL, moved.id)
 	if e := r2.next(t); e.name != "board" || e.id != head.id {
 		t.Fatalf("resume %+v", e)
 	}
 	// An id of another run of the service (or garbage): a snapshot.
 	for _, last := range []string{"zz.1", "nonsense", s.id + "9"} {
-		_, r3 := open(t, ctx, srv.URL, last)
+		r3 := open(t, ctx, srv.URL, last)
 		if e := r3.next(t); e.name != "snapshot" {
 			t.Fatalf("last %q: %+v", last, e)
 		}
@@ -156,19 +159,18 @@ func TestStreamPulseAndLimits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	_, r := open(t, ctx, srv.URL, "")
+	r := open(t, ctx, srv.URL, "")
 	r.next(t) // snapshot
 	if e := r.next(t); e.name != "ping" || e.id != "" {
 		t.Fatalf("pulse %+v", e)
 	}
 	for range maxStreamsPerIP - 1 {
-		resp, _ := open(t, ctx, srv.URL, "")
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("stream refused early: %d", resp.StatusCode)
+		if r := open(t, ctx, srv.URL, ""); r.status != http.StatusOK {
+			t.Fatalf("stream refused early: %d", r.status)
 		}
 	}
-	if resp, _ := open(t, ctx, srv.URL, ""); resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
-		t.Fatalf("over the limit: %d", resp.StatusCode)
+	if r := open(t, ctx, srv.URL, ""); r.status != http.StatusTooManyRequests || r.header.Get("Retry-After") == "" {
+		t.Fatalf("over the limit: %d", r.status)
 	}
 	if g.enter("10.0.0.2") == false {
 		t.Fatal("another address must get in")

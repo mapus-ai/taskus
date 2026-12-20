@@ -49,7 +49,7 @@ func TestDiffSmallCases(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := Diff(old, tc.next)
-			if !reflect.DeepEqual(types(got), tc.want) && !(len(got) == 0 && tc.want == nil) {
+			if !reflect.DeepEqual(types(got), tc.want) && (len(got) != 0 || tc.want != nil) {
 				t.Fatalf("changes %v, want %v", types(got), tc.want)
 			}
 			if cols := Apply(old.Columns, got); !reflect.DeepEqual(cols, tc.next.Columns) {
