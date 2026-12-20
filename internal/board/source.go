@@ -377,8 +377,17 @@ type Target struct {
 	Issue bool
 }
 
+// nodeItems reads an issue's items on all boards.
+const nodeItems = `projectItems(first: 20) { nodes {
+` + itemFields + `
+        isArchived
+        project { number owner { ... on Organization { login } } }
+      } }`
+
 // nodesQuery rereads items and the items of issues after webhooks: one
-// query for a batch of ids. Cost: 1 point.
+// query for a batch of ids. The items of each issue's parent come along: a
+// step closed or moved changes the parent's «k из n», and no webhook names
+// the parent then. Cost: 2 points (1 without parents).
 const nodesQuery = `query($ids: [ID!]!, $status: String!, $who: String!) {
   rateLimit { cost remaining limit resetAt }
   nodes(ids: $ids) {
@@ -387,14 +396,12 @@ const nodesQuery = `query($ids: [ID!]!, $status: String!, $who: String!) {
 ` + itemFields + `
       isArchived
       project { number owner { ... on Organization { login } } }
+      up: content { ... on Issue { parent { ` + nodeItems + ` } } }
     }
     ... on Issue {
       id
-      projectItems(first: 20) { nodes {
-` + itemFields + `
-        isArchived
-        project { number owner { ... on Organization { login } } }
-      } }
+      ` + nodeItems + `
+      parent { ` + nodeItems + ` }
     }
   }
 }`
@@ -414,14 +421,35 @@ type nodeItem struct {
 	Project    *projectRef `json:"project"`
 }
 
-// node is one answer of nodesQuery: a project item, or an issue with its
-// items on all boards.
-type node struct {
-	Typename string `json:"__typename"`
-	nodeItem
+// itemsOf are an issue's items on all boards.
+type itemsOf struct {
 	ProjectItems *struct {
 		Nodes []nodeItem `json:"nodes"`
 	} `json:"projectItems"`
+}
+
+// node is one answer of nodesQuery: a project item, or an issue with its
+// items on all boards; either with the items of the issue's parent.
+type node struct {
+	Typename string `json:"__typename"`
+	nodeItem
+	itemsOf
+	Parent *itemsOf `json:"parent"`
+	Up     *struct {
+		Parent *itemsOf `json:"parent"`
+	} `json:"up"`
+}
+
+// parentItems are the items of the parent of the node's issue.
+func (n *node) parentItems() []nodeItem {
+	p := n.Parent
+	if n.Up != nil {
+		p = n.Up.Parent
+	}
+	if p == nil || p.ProjectItems == nil {
+		return nil
+	}
+	return p.ProjectItems.Nodes
 }
 
 type nodesAnswer struct {
@@ -490,6 +518,14 @@ func (s *GitHubSource) Reread(ctx context.Context, refs []Target) (Reread, error
 			}
 			if !found {
 				out.GoneIssues = append(out.GoneIssues, r.ID)
+			}
+		}
+		// The parent is read, not named: not on this board is not gone.
+		if n != nil {
+			for _, it := range n.parentItems() {
+				if mine(it) {
+					out.Items = append(out.Items, it.RawItem)
+				}
 			}
 		}
 	}

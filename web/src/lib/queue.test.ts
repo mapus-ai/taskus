@@ -62,6 +62,22 @@ describe("steps", () => {
     expect(steps(c, n2).map(ids)[0]).toEqual({ T: "a", D: "b" });
   });
 
+  it("lands right after the nearest neighbour above, not a farther one", () => {
+    const a = board({ T: ["b"], D: ["x", "y"] });
+    const next = board({ T: [], D: ["x", "y", "b"] }, 2);
+    const c = board({ T: ["a", "b"], D: ["x", "y"] });
+    const n2 = board({ T: [], D: ["x", "y", "b", "a"] }, 2);
+    expect(steps(c, n2).map(ids)[0]).toEqual({ T: "a", D: "xyb" });
+    expect(steps(a, next)).toEqual([next]);
+  });
+
+  it("puts a card with no neighbour yet after the cards still there", () => {
+    // q leaves D only after a lands there: a goes after q, not before.
+    const a = board({ T: ["a"], D: ["q"], X: [] });
+    const next = board({ D: ["a"], X: ["q"], T: [] }, 2);
+    expect(steps(a, next).map(ids)[0]).toEqual({ D: "qa", X: "", T: "" });
+  });
+
   it("keeps counts true and flies a card with its new details", () => {
     const a = board({ T: ["a", "b"], D: [] });
     const next = board({ T: [], D: [card("a", "A2"), card("b", "B2")] }, 2);

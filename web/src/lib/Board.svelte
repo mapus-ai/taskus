@@ -2,7 +2,7 @@
   import { formatTime, isNewer, isStale } from "./board";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
-  import { applyChange, changeNames, withHead, type Change, type Head } from "./events";
+  import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
   import { currentPace, lessMotion, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
@@ -177,8 +177,10 @@
     if (typeof EventSource !== "function") return () => {};
     let source: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let refusals = 0;
     const heard = () => {
       heardAt = Date.now();
+      refusals = 0;
       now = new Date();
       failed = false;
     };
@@ -210,14 +212,15 @@
       });
       source.addEventListener("ping", heard);
       // EventSource comes back by itself after a drop; a refusal (429, 503,
-      // a proxy without the route) closes it for good: try again later,
-      // and poll meanwhile.
+      // a proxy without the route) closes it for good: try again a little
+      // later, then less often (retryDelay), and poll meanwhile.
       source.onerror = () => {
         heardAt = 0;
         draft = null;
         if (source?.readyState === EventSource.CLOSED) {
           source = null;
-          retry = setTimeout(open, 30_000);
+          refusals += 1;
+          retry = setTimeout(open, retryDelay(refusals));
         }
       };
     };

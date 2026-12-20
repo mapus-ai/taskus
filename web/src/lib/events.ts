@@ -67,3 +67,12 @@ export function withHead(base: Snapshot, columns: Column[], head: Head): Snapsho
   if (head.latest === undefined) delete next.latest;
   return next;
 }
+
+// The wait before the page opens a refused stream again: 5 s after the first
+// refusal (a restart: the service answers 503 until the board loads, ~15 s),
+// doubling up to a minute while refusals go on, and a fifth either way so
+// that pages refused together do not come back together.
+export function retryDelay(failures: number, random: number = Math.random()): number {
+  const base = Math.min(5_000 * 2 ** Math.max(0, failures - 1), 60_000);
+  return Math.round(base * (0.9 + 0.2 * random));
+}

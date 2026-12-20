@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "./diff-cases.json";
-import { applyChange, withHead } from "./events";
+import { applyChange, retryDelay, withHead } from "./events";
 import type { Card, Column, Snapshot } from "./types";
 
 const card = (id: string, title = id): Card => ({ id, number: id.charCodeAt(0), title, priority: "Medium" });
@@ -99,5 +99,16 @@ describe("the server's diffs", () => {
       }
       expect(board).toEqual(c.next);
     }
+  });
+});
+
+describe("retryDelay", () => {
+  it("starts at 5 s and doubles up to a minute", () => {
+    expect([1, 2, 3, 4, 5, 6, 20].map((n) => retryDelay(n, 0.5))).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000]);
+  });
+  it("spreads pages by a fifth", () => {
+    expect(retryDelay(1, 0)).toBe(4_500);
+    expect(retryDelay(1, 1)).toBe(5_500);
+    expect(retryDelay(4, 1)).toBe(44_000);
   });
 });
