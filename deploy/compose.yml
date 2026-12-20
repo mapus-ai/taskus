@@ -23,6 +23,11 @@ services:
       - ${TASKUS_SECRETS:?run through stand.sh}/github-app.pem:/run/secrets/github-app.pem:ro
       # Prod only; elsewhere an empty stand-in (the config of t names none).
       - ${TASKUS_WEBHOOK_SECRET:-/dev/null}:/run/secrets/webhook-secret:ro
+      # static/css of the stand's mapus, read only: the page links the shared
+      # style sheet under a number taken from its contents (internal/sitecss).
+      # A directory, not the file: a deploy of mapus replaces the file. The
+      # default is prod's: an older stand.sh does not set the variable.
+      - ${TASKUS_MAPUS_CSS:-/opt/sites/mapus.ai/www/static/css}:/mapus/css:ro
     healthcheck:
       test: ["CMD", "/taskus", "-config", "/config/config.yml", "-healthcheck"]
       interval: 30s

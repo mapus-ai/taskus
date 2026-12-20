@@ -39,6 +39,12 @@ set -a
 set +a
 : "${COMPOSE_PROJECT_NAME:?}" "${TASKUS_STAND:?}" "${TASKUS_PORT:?}" "${TASKUS_METRICS_PORT:?}"
 : "${GITHUB_APP_ID:?}" "${GITHUB_INSTALLATION_ID:?}"
+# static/css of the stand's mapus: the shared style sheet (mapus#3311).
+if [[ $TASKUS_STAND == prod ]]; then
+  MAPUS_CSS=${TASKUS_MAPUS_CSS:-/opt/sites/mapus.ai/www/static/css}
+else
+  MAPUS_CSS=${TASKUS_MAPUS_CSS:-/opt/sites/mapus.ai/t/static/css}
+fi
 
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
@@ -147,7 +153,7 @@ compose() {
   shift
   local hook=
   [[ -f $STAND_DIR/secrets/webhook-secret ]] && hook=$STAND_DIR/secrets/webhook-secret
-  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets TASKUS_WEBHOOK_SECRET=$hook \
+  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets TASKUS_WEBHOOK_SECRET=$hook TASKUS_MAPUS_CSS=$MAPUS_CSS \
     docker compose --project-directory "$STAND_DIR/releases/$sha" \
     -p "$COMPOSE_PROJECT_NAME" --env-file "$STAND_DIR/.env" "$@"
 }

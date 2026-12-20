@@ -39,6 +39,12 @@ type Config struct {
 	// LogLevel is debug, info, warn or error.
 	LogLevel string `yaml:"log_level"`
 
+	// SiteCSSFile is the shared style sheet of mapus as the container sees
+	// it (static/css of the stand's mapus, mounted read only): the page links
+	// it under a number taken from its contents (internal/sitecss). Empty
+	// links it without a number (dev).
+	SiteCSSFile string `yaml:"site_css_file"`
+
 	GitHub  GitHub  `yaml:"github"`
 	Board   Board   `yaml:"board"`
 	Quality Quality `yaml:"quality"`
