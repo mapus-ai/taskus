@@ -261,3 +261,33 @@ func TestTransportKeepsAccept(t *testing.T) {
 		t.Fatalf("Accept sent: %q", got)
 	}
 }
+
+// A deleted node is null with NOT_FOUND: DoTolerant reads the rest of the
+// answer, Do and other error types still fail.
+func TestGraphQLTolerated(t *testing.T) {
+	answer := `{"data":{"nodes":[{"id":"A"},null]},"errors":[{"type":"NOT_FOUND","message":"Could not resolve"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("other") != "" {
+			_, _ = w.Write([]byte(`{"data":{"nodes":[null]},"errors":[{"type":"NOT_FOUND"},{"type":"FORBIDDEN","message":"no"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	gql := &GraphQL{URL: srv.URL, HTTP: srv.Client()}
+	var out struct {
+		Nodes []*struct {
+			ID string `json:"id"`
+		} `json:"nodes"`
+	}
+	if err := gql.DoTolerant(context.Background(), "q", nil, &out, "NOT_FOUND"); err != nil || len(out.Nodes) != 2 || out.Nodes[0].ID != "A" || out.Nodes[1] != nil {
+		t.Fatalf("tolerated: %v %+v", err, out)
+	}
+	if err := gql.Do(context.Background(), "q", nil, &out); err == nil {
+		t.Fatal("Do must fail on any error")
+	}
+	other := &GraphQL{URL: srv.URL + "?other=1", HTTP: srv.Client()}
+	if err := other.DoTolerant(context.Background(), "q", nil, &out, "NOT_FOUND"); err == nil {
+		t.Fatal("a FORBIDDEN error must fail")
+	}
+}

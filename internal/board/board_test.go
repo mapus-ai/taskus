@@ -88,7 +88,7 @@ func TestHiddenTitleNeverLeaves(t *testing.T) {
 		t.Fatalf("hidden card: %+v", c)
 	}
 	var store Store
-	if err := store.Set(snap); err != nil {
+	if _, err := store.Set(snap); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := store.JSON()
@@ -213,7 +213,7 @@ func TestStoreVersions(t *testing.T) {
 		t.Fatal("empty store must serve nothing")
 	}
 	snap := Build(fixtureRaw(t), config.Default().Board, now)
-	_ = s.Set(snap)
+	_, _ = s.Set(snap)
 	_, etag1 := s.JSON()
 	if s.Snapshot().Version != 1 {
 		t.Fatalf("first version %d", s.Snapshot().Version)
@@ -221,7 +221,7 @@ func TestStoreVersions(t *testing.T) {
 
 	again := Build(fixtureRaw(t), config.Default().Board, now.Add(time.Minute))
 	again.Counters = snap.Counters // same content, later load
-	_ = s.Set(again)
+	_, _ = s.Set(again)
 	_, etag2 := s.JSON()
 	if s.Snapshot().Version != 1 || etag2 == etag1 {
 		t.Fatalf("same content keeps the version (%d), a new load time changes the etag", s.Snapshot().Version)
@@ -229,7 +229,7 @@ func TestStoreVersions(t *testing.T) {
 
 	moved := Build(fixtureRaw(t), config.Default().Board, now)
 	moved.Columns[0].Cards[0].Priority = "Low"
-	_ = s.Set(moved)
+	_, _ = s.Set(moved)
 	if s.Snapshot().Version != 2 {
 		t.Fatalf("changed content must bump the version, got %d", s.Snapshot().Version)
 	}
@@ -252,7 +252,7 @@ func TestRoutes(t *testing.T) {
 	if rec := get(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "10" {
 		t.Fatalf("before the first load: %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
-	_ = store.Set(Build(fixtureRaw(t), config.Default().Board, now))
+	_, _ = store.Set(Build(fixtureRaw(t), config.Default().Board, now))
 	rec := get()
 	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {
 		t.Fatalf("loaded: %d", rec.Code)
@@ -670,11 +670,11 @@ func TestLatestCard(t *testing.T) {
 func TestLatestCardBumpsVersion(t *testing.T) {
 	var s Store
 	snap := Build(fixtureRaw(t), config.Default().Board, now)
-	if err := s.Set(snap); err != nil {
+	if _, err := s.Set(snap); err != nil {
 		t.Fatal(err)
 	}
 	snap.Latest = "PVTI_1"
-	if err := s.Set(snap); err != nil {
+	if _, err := s.Set(snap); err != nil {
 		t.Fatal(err)
 	}
 	if v := s.Snapshot().Version; v != 2 {

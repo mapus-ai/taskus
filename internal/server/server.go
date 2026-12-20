@@ -23,6 +23,9 @@ import (
 const ContentSecurityPolicy = "default-src 'self'; base-uri 'none'; form-action 'none'; " +
 	"frame-ancestors 'none'; object-src 'none'"
 
+// HookPath is the webhook of the GitHub App under the base path (prod only).
+const HookPath = "/hook/github"
+
 // ReadMethods are the methods of every route: the service only reads.
 // Monitors and link checkers ask with HEAD; net/http drops the body of a
 // HEAD answer itself.
@@ -78,9 +81,13 @@ func New(opts Options) *echo.Echo {
 			return next(c)
 		}
 	})
-	// Nothing here takes a body yet; the webhook (step 3) sets its own limit.
-	e.Use(middleware.BodyLimit("64K"))
+	// The webhook has its own limit (1 MB) and its own guard (the
+	// signature), and GitHub sends bursts of deliveries from few addresses:
+	// the page limits below are not for it.
+	hook := func(c echo.Context) bool { return c.Request().URL.Path == opts.BasePath+HookPath }
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{Limit: "64K", Skipper: hook}))
 	e.Use(middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Skipper: hook,
 		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
 			Rate: rate.Limit(20), Burst: 60, ExpiresIn: 3 * time.Minute,
 		}),

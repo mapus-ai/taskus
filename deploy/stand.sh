@@ -10,7 +10,8 @@
 #   releases/<sha>/   the release of a commit: binary, deploy bundle, SHA256SUMS
 #   current           link to the release that runs
 #   previous          the sha that ran before, for rollback
-#   secrets/          the app key for the container (700; the key 600, uid 65532)
+#   secrets/          the app key and, on prod, the webhook secret for the
+#                     container (700; the files 600, uid 65532)
 #
 # The release is downloaded with an installation token of the GitHub App,
 # narrowed to Contents: read on mapus-ai/taskus. The key and the tokens never
@@ -23,6 +24,7 @@ STAND_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 REPO=mapus-ai/taskus
 API=https://api.github.com
 KEY=${TASKUS_APP_KEY:-/etc/taskus/github-app.pem}
+HOOK_SECRET=${TASKUS_HOOK_SECRET_FILE:-/etc/taskus/webhook-secret}
 ASSETS=(taskus-linux-amd64 deploy.tar.gz SHA256SUMS)
 KEEP_RELEASES=5
 CONTAINER_UID=65532
@@ -132,12 +134,20 @@ download() {
 install_secrets() {
   install -d -m 0700 -o root -g root "$STAND_DIR/secrets"
   install -m 0600 -o "$CONTAINER_UID" -g "$CONTAINER_UID" "$KEY" "$STAND_DIR/secrets/github-app.pem"
+  # The app has one webhook address, prod's (plan 3286, step 3).
+  if [[ $TASKUS_STAND == prod && -f $HOOK_SECRET ]]; then
+    install -m 0600 -o "$CONTAINER_UID" -g "$CONTAINER_UID" "$HOOK_SECRET" "$STAND_DIR/secrets/webhook-secret"
+  else
+    rm -f "$STAND_DIR/secrets/webhook-secret"
+  fi
 }
 
 compose() {
   local sha=$1
   shift
-  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets \
+  local hook=
+  [[ -f $STAND_DIR/secrets/webhook-secret ]] && hook=$STAND_DIR/secrets/webhook-secret
+  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets TASKUS_WEBHOOK_SECRET=$hook \
     docker compose --project-directory "$STAND_DIR/releases/$sha" \
     -p "$COMPOSE_PROJECT_NAME" --env-file "$STAND_DIR/.env" "$@"
 }

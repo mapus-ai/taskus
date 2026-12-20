@@ -2,17 +2,24 @@
   import { formatTime, isNewer, isStale } from "./board";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
+  import { applyChange, changeNames, withHead, type Change, type Head } from "./events";
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
   import { currentPace, lessMotion, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
   import { latestLine, lineText, newCards, speedup, withoutPending } from "./typing";
-  import type { LabelDef, Snapshot } from "./types";
+  import type { Column, LabelDef, Snapshot } from "./types";
 
-  // Until the event stream (step 3) the page asks for the board on a period;
-  // the server answers 304 while nothing changed.
+  // Changes come by the stream /events (step 3). While it is down (an old
+  // proxy, the service restarting, a browser without EventSource) the page
+  // asks for the board on a period; the server answers 304 while nothing
+  // changed.
   const pollMs = 10_000;
   const url = "/workshop/api/board";
+  const streamUrl = "/workshop/events";
+  // The stream is alive while something came within this time: a ping
+  // every 25 s and a head after every reload.
+  const aliveMs = 60_000;
 
   // `snapshot` is the board shown; `received` the newest from the server.
   // They differ while the queue steps from one to the other.
@@ -32,6 +39,11 @@
   // When the visitor last touched the page: the view follows only after idleMs.
   let touchedAt = 0;
   let loading = false;
+  // When the stream last said anything; 0 while it is not open.
+  let heardAt = 0;
+  // The columns of `received` with the changes of the batch played so far;
+  // the head of the batch makes them the next board.
+  let draft: Column[] | null = null;
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
@@ -155,13 +167,75 @@
     }
   }
 
+  const alive = () => heardAt > 0 && Date.now() - heardAt < aliveMs;
+
+  // The stream: a snapshot first (or, after a drop, the changes since the
+  // last event: EventSource sends Last-Event-ID by itself), then changes
+  // closed by a head. A change that does not fit the board means the page
+  // lost track: it reads the whole board, and the stream goes on.
+  function listen(): () => void {
+    if (typeof EventSource !== "function") return () => {};
+    let source: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      heardAt = Date.now();
+      now = new Date();
+      failed = false;
+    };
+    const open = () => {
+      source = new EventSource(streamUrl);
+      source.addEventListener("snapshot", (e) => {
+        heard();
+        draft = null;
+        const next = JSON.parse((e as MessageEvent<string>).data) as Snapshot;
+        if (isNewer(received, next)) show(next);
+      });
+      for (const name of changeNames) {
+        source.addEventListener(name, (e) => {
+          heard();
+          if (!received) return;
+          const change = JSON.parse((e as MessageEvent<string>).data) as Change;
+          draft = applyChange(draft ?? received.columns, name, change);
+          if (!draft) void load();
+        });
+      }
+      source.addEventListener("board", (e) => {
+        heard();
+        const head = JSON.parse((e as MessageEvent<string>).data) as Head;
+        const columns = draft;
+        draft = null;
+        if (!received) return;
+        const next = withHead(received, columns ?? received.columns, head);
+        if (isNewer(received, next)) show(next);
+      });
+      source.addEventListener("ping", heard);
+      // EventSource comes back by itself after a drop; a refusal (429, 503,
+      // a proxy without the route) closes it for good: try again later,
+      // and poll meanwhile.
+      source.onerror = () => {
+        heardAt = 0;
+        draft = null;
+        if (source?.readyState === EventSource.CLOSED) {
+          source = null;
+          retry = setTimeout(open, 30_000);
+        }
+      };
+    };
+    open();
+    return () => {
+      clearTimeout(retry);
+      source?.close();
+    };
+  }
+
   $effect(() => {
     void load();
+    const unlisten = listen();
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible" && !alive()) void load();
     }, pollMs);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible" && !alive()) void load();
     };
     document.addEventListener("visibilitychange", onVisible);
     // Our own smooth scroll fires no wheel, touch, key or pointer event.
@@ -171,6 +245,7 @@
     const touches = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
     for (const name of touches) addEventListener(name, touched, { passive: true });
     return () => {
+      unlisten();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       for (const name of touches) removeEventListener(name, touched);

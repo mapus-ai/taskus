@@ -57,6 +57,10 @@ type GitHub struct {
 	// the organization; Permissions narrow its rights (all "read").
 	Repositories []string          `yaml:"repositories"`
 	Permissions  map[string]string `yaml:"permissions"`
+	// WebhookSecretFile is the secret of the app's webhook, a file with mode
+	// 0600; empty means no webhook (t and dev: the app has one address,
+	// prod's). Spaces and line ends around the secret are ignored.
+	WebhookSecretFile string `yaml:"webhook_secret_file"`
 	// Timeout bounds one API request.
 	Timeout Duration `yaml:"timeout"`
 }
