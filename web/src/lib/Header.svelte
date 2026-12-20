@@ -31,7 +31,7 @@
             <li><a href="/about">О проекте</a></li>
             <li><a href="/terms">Пользовательское соглашение</a></li>
             <li><a href="/terms/paid-services-terms">Условия платных услуг</a></li>
-            <li><a href="/privacy">Конфиденциальность</a></li>
+            <li><a href="/privacy">Персональные данные</a></li>
           </ul>
         </li>
       </ul>
