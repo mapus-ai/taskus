@@ -89,10 +89,13 @@ function pair(items: Map<string, Element>, counterparts: Map<string, Element>, i
     items.set(params.key, node);
     return () => {
       const other = counterparts.get(params.key);
-      if (other) {
+      // An entry left behind (its transition never ran, or it is this very
+      // node) is not a pair: only a live other copy is.
+      if (other && other !== node && other.isConnected) {
         counterparts.delete(params.key);
         return intro ? arrive(other, node) : fade(fadeOutMs / 2);
       }
+      if (other) counterparts.delete(params.key);
       items.delete(params.key);
       return fade(intro ? fadeInMs : fadeOutMs);
     };
