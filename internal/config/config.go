@@ -91,7 +91,7 @@ type Board struct {
 	// HiddenLabel hides the title (and labels) of a card; number and
 	// priority stay.
 	HiddenLabel string `yaml:"hidden_label"`
-	// PrivateLabels keep a card off the workshop altogether: not on the
+	// PrivateLabels keep a card off the production section altogether: not on the
 	// board, not in the column counts, not in the done counters.
 	PrivateLabels []string `yaml:"private_labels"`
 	// DoneStatuses count as done when the issue is closed as completed.
@@ -141,7 +141,7 @@ func Default() Config {
 		Stand:         "dev",
 		Listen:        ":8080",
 		MetricsListen: ":9090",
-		BasePath:      "/workshop",
+		BasePath:      "/production",
 		LogLevel:      "info",
 		GitHub: GitHub{
 			APIURL:       "https://api.github.com",

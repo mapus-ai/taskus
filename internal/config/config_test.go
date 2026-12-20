@@ -30,7 +30,7 @@ func TestLoadFileOverDefaults(t *testing.T) {
 	if cfg.Stand != "t" || cfg.Listen != ":9000" || !cfg.NoIndex {
 		t.Fatalf("file values not applied: %+v", cfg)
 	}
-	if cfg.BasePath != "/workshop" || cfg.MetricsListen != ":9090" {
+	if cfg.BasePath != "/production" || cfg.MetricsListen != ":9090" {
 		t.Fatalf("defaults lost: %+v", cfg)
 	}
 }
@@ -114,8 +114,8 @@ func TestEnvBadNumber(t *testing.T) {
 func TestValidate(t *testing.T) {
 	for _, bad := range []func(*Config){
 		func(c *Config) { c.Listen = "" },
-		func(c *Config) { c.BasePath = "workshop" },
-		func(c *Config) { c.BasePath = "/workshop/" },
+		func(c *Config) { c.BasePath = "production" },
+		func(c *Config) { c.BasePath = "/production/" },
 		func(c *Config) { c.LogLevel = "loud" },
 		func(c *Config) { c.GitHub.AppID = 1 },
 		func(c *Config) {

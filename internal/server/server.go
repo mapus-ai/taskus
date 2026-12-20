@@ -1,5 +1,5 @@
 // Package server is the public HTTP side of taskus: the page, its assets and
-// the JSON it reads, all under one base path (/workshop) behind nginx.
+// the JSON it reads, all under one base path (/production) behind nginx.
 package server
 
 import (

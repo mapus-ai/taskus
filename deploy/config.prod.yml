@@ -1,9 +1,9 @@
-# Prod mapus.ai/workshop (Ш7, plan 3286). Public: no password in front.
+# Prod mapus.ai/production (Ш7, plan 3286). Public: no password in front.
 stand: prod
 listen: ":8080"
 metrics_listen: ":9090"
-base_path: /workshop
-# No links to the workshop from Mapus pages yet (the owner's word of
+base_path: /production
+# No links to the production section from Mapus pages yet (the owner's word of
 # 20.12.2026); indexing comes with the link, by a separate decision.
 noindex: true
 log_level: info

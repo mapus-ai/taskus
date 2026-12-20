@@ -1,4 +1,4 @@
-// The stream /workshop/events (step 3, #3289): the server sends a snapshot
+// The stream /production/events (step 3, #3289): the server sends a snapshot
 // first, then the changes of every new board and a head that closes them
 // (internal/board/diff.go). The page plays the changes on the board it got
 // last and, at the head, has the next board: the same thing a poll of

@@ -2,6 +2,7 @@
   // The quality of the service: the index of the latest report with its
   // interval and change, its trend and the components (the owner's decision
   // 18 of 20.12.2026: no reports here).
+  import { base } from "./base";
   import { formatCount } from "./board";
   import IndexChart from "./IndexChart.svelte";
   import { plural } from "./plural";
@@ -15,7 +16,7 @@
     type QualitySnapshot,
   } from "./quality";
 
-  const url = "/workshop/api/quality";
+  const url = `${base}/api/quality`;
   // Reports come once a day; a long-open page asks now and then.
   const pollMs = 10 * 60 * 1000;
 

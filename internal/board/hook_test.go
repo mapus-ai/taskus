@@ -55,11 +55,11 @@ func hookApp(t *testing.T, secretFile string, p *pokes) *echo.Echo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return server.New(server.Options{BasePath: "/workshop", Routes: []func(*echo.Group){hook.Route}})
+	return server.New(server.Options{BasePath: "/production", Routes: []func(*echo.Group){hook.Route}})
 }
 
 func deliver(app *echo.Echo, event, delivery, signature string, body []byte) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/workshop/hook/github", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/production/hook/github", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-GitHub-Event", event)
 	req.Header.Set("X-GitHub-Delivery", delivery)
@@ -137,7 +137,7 @@ func TestHookBodyLimits(t *testing.T) {
 		t.Fatalf("over 1 MB: %d", rec.Code)
 	}
 	// Elsewhere the page limit stays.
-	req := httptest.NewRequest(http.MethodPost, "/workshop/api/board", bytes.NewReader(big))
+	req := httptest.NewRequest(http.MethodPost, "/production/api/board", bytes.NewReader(big))
 	rec := httptest.NewRecorder()
 	app.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {

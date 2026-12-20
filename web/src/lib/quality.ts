@@ -1,4 +1,6 @@
-// The quality page: types of /workshop/api/quality and pure helpers.
+// The quality page: types of <base>/api/quality and pure helpers.
+
+import { base as basePath } from "./base";
 
 export interface QualityComponent {
   code: string;
@@ -162,10 +164,10 @@ export function nearest(xs: number[], x: number): number {
   return best;
 }
 
-// The page under /workshop: the board or the quality.
+// The page under the base path: the board or the quality.
 export type Route = "board" | "quality";
 
-export function route(pathname: string, base = "/workshop"): Route {
+export function route(pathname: string, base = basePath): Route {
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
   return rest === "/quality" ? "quality" : "board";
 }

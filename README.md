@@ -1,7 +1,9 @@
 # taskus
 
-The Mapus workshop: the task board of the team and the service quality,
-shown at `https://mapus.ai/workshop` (test: `https://t.mapus.ai/workshop`).
+The production section of Mapus («Производство»): the task board of the team
+and the service quality, shown at `https://mapus.ai/production` (test:
+`https://t.mapus.ai/production`). It was «Мастерская» at `/workshop` until
+20.12.2026; nginx sends the old address to the new one with a 301.
 
 A service of its own: no code, database or bus shared with Mapus (only the
 shared style sheet, below). The source of
@@ -33,7 +35,7 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 ```bash
 (cd web && npm ci && npm run build)   # without it the page is a placeholder
 go run ./cmd/taskus -config deploy/config.t.yml
-# http://127.0.0.1:8080/workshop, metrics on :9090/metrics
+# http://127.0.0.1:8080/production, metrics on :9090/metrics
 ```
 
 `cd web && npm run dev` serves the page with hot reload and proxies the JSON to
@@ -55,7 +57,7 @@ Tests never touch the network: GitHub answers come from fixtures.
 Fonts (Onest), colours, the grid and the text roles of the page come from the
 shared style sheet of mapus, `static/css/site.css` (plan
 [3309](https://github.com/mapus-ai/mapus/blob/main/todo/plans/3309-redesign.md),
-mapus#3311): the home page of mapus and the workshop look as one. The
+mapus#3311): the home page of mapus and the production section look as one. The
 components keep only their own rules.
 
 - `web/index.html` links `/static/css/site.css`; Vite leaves the address alone.
@@ -68,7 +70,7 @@ components keep only their own rules.
   shows the address in `site_css`.
 - If the file cannot be read, the page
   links the plain address and the log says so once.
-- On a deploy mapus goes first: the workshop links a file the stand must
+- On a deploy mapus goes first: the production section links a file the stand must
   already have.
 - `npm run dev` proxies `/static` to mapus.ai.
 
@@ -116,8 +118,17 @@ runner never connects to the server; there is no compiler on the server.
 | t | `/opt/sites/taskus-t` | `taskus-t` | `127.0.0.1:8096` | `127.0.0.1:9196` |
 | prod | `/opt/sites/taskus` | `taskus` | `127.0.0.1:8095` | `127.0.0.1:9195` |
 
-nginx sends `/workshop` of the site to the container; its config lives in the
-Mapus repository (`deploy/ansible/roles/nginx_buddy`).
+nginx sends `/production` of the site to the container; its config lives in the
+Mapus repository (`deploy/ansible/roles/nginx_buddy`, the path per stand is
+`taskus_base_path`).
+
+**The base path is baked into the build**: `base` of `web/vite.config.ts`
+(read by `web/src/lib/base.ts`) and `base_path` of `deploy/config.*.yml` say
+the same, and nginx of the stand must send that path. A release on
+`/production` goes to a stand only after nginx of that stand serves
+`/production`; `stand.sh` reads the path from the release's config, so a
+rollback to a release on `/workshop` checks its own address (nginx then needs
+the old path back).
 
 **A new stand** (prod is `/opt/sites/taskus`): the directory `root:root 0750`,
 `.env` from `deploy/stand.env.example` with the stand's values (`root 0600`),

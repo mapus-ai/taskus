@@ -1,5 +1,5 @@
 // Package sitecss gives the address of the shared style sheet of mapus,
-// static/css/site.css (mapus#3311): the workshop takes its fonts, colours and
+// static/css/site.css (mapus#3311): the production section takes its fonts, colours and
 // text roles from it.
 //
 // nginx and the browser keep /static for a long time, keyed by the full
