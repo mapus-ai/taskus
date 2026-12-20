@@ -18,11 +18,15 @@ type Store struct {
 	etag    string
 	// failedAt is the time of the last failed reload, zero after a good one.
 	failedAt time.Time
+	// feed is the stream of changes to the pages (/events).
+	feed *feed
 }
 
 // Set stores a fresh build. The version grows only when the content changed;
-// the load time is updated every time.
-func (s *Store) Set(snap Snapshot) error {
+// the load time is updated every time. The changes from the board before go
+// to the feed of the pages; their number is returned (a full reload that
+// finds changes is the reconciliation catching what webhooks missed).
+func (s *Store) Set(snap Snapshot) (int, error) {
 	content, err := json.Marshal(struct {
 		Counters Counters   `json:"counters"`
 		Columns  []Column   `json:"columns"`
@@ -30,7 +34,7 @@ func (s *Store) Set(snap Snapshot) error {
 		Latest   string     `json:"latest"`
 	}{snap.Counters, snap.Columns, snap.Labels, snap.Latest})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -43,13 +47,17 @@ func (s *Store) Set(snap Snapshot) error {
 	}
 	body, err := json.Marshal(snap)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	if s.feed == nil {
+		s.feed = newFeed(time.Now())
+	}
+	old := s.snap
 	sum := sha256.Sum256(body)
 	s.snap, s.content, s.body = &snap, content, body
 	s.etag = `"` + hex.EncodeToString(sum[:12]) + `"`
 	s.failedAt = time.Time{}
-	return nil
+	return s.publish(old, s.snap)
 }
 
 // Fail records a failed reload; the last good snapshot stays. The reason

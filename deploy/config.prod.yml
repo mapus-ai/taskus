@@ -13,9 +13,15 @@ github:
   installation_id: 194985216
   # stand.sh copies /etc/taskus/github-app.pem here (600, uid of the container).
   private_key_file: /run/secrets/github-app.pem
+  # The app's webhook (step 3): stand.sh copies /etc/taskus/webhook-secret
+  # here on prod. Without it the webhook is off and the reload alone brings
+  # changes.
+  webhook_secret_file: /run/secrets/webhook-secret
 
 board:
-  # No webhook until step 3: the full reload is the only way changes come in.
+  # With the webhook a change comes in seconds; the reload is the
+  # reconciliation. It stays at 60 s until the webhook has run a day without
+  # misses (taskus_board_changes_total{source="sync"}), then 5 m (plan 3286).
   # GraphQL budget of the installation, 5000 points an hour, with t at 45 s
   # (mapus man/external_services.md): a reload costs 3 points per 100 cards
   # (18 now) and the done counters 8 more at most every counters_interval.

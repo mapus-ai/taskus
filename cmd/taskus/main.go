@@ -69,15 +69,20 @@ func run() int {
 	}
 
 	store := &board.Store{}
+	routes := []func(*echo.Group){board.Routes(store)}
 	if source := boardSource(cfg, client); source == nil {
 		logger.Warn("no board source: github.app_id and board.source_file are empty")
 	} else {
+		boardMetrics := board.NewMetrics(reg)
 		syncer := &board.Syncer{
 			Source: source, Store: store, Cfg: cfg.Board,
 			Interval: cfg.Board.SyncInterval.Duration,
 			Timeout:  2 * time.Minute,
 			Logger:   logger.With("part", "board"),
-			Metrics:  board.NewMetrics(reg),
+			Metrics:  boardMetrics,
+		}
+		if hook := webhook(cfg.GitHub, syncer, boardMetrics, logger); hook != nil {
+			routes = append(routes, hook.Route)
 		}
 		go syncer.Run(ctx)
 	}
@@ -108,7 +113,7 @@ func run() int {
 			h["version"], h["stand"] = version, cfg.Stand
 			return h
 		},
-		Routes: []func(*echo.Group){board.Routes(store), quality.Routes(reports)},
+		Routes: append(routes, quality.Routes(reports)),
 		Pages:  []string{"/quality"},
 	})
 
@@ -176,6 +181,25 @@ func githubClient(gh config.GitHub) (*http.Client, error) {
 		Repositories: gh.Repositories, Permissions: gh.Permissions, HTTP: plain,
 	}
 	return &http.Client{Timeout: gh.Timeout.Duration, Transport: &github.Transport{App: app}}, nil
+}
+
+// webhook is the app's webhook when the config names its secret. A secret
+// that cannot be read turns the webhook off, not the service: the reload
+// still brings every change, only later.
+func webhook(gh config.GitHub, syncer *board.Syncer, m *board.Metrics, logger *slog.Logger) *board.Hook {
+	if gh.WebhookSecretFile == "" {
+		return nil
+	}
+	secret, err := config.ReadSecretFile(gh.WebhookSecretFile)
+	if err == nil {
+		var hook *board.Hook
+		if hook, err = board.NewHook(secret, syncer, m, logger.With("part", "hook")); err == nil {
+			logger.Info("webhook on", "path", server.HookPath)
+			return hook
+		}
+	}
+	logger.Error("webhook off: secret not usable", "error", err)
+	return nil
 }
 
 // boardSource is GitHub through the app, or a recorded file in development.

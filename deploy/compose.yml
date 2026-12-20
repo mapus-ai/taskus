@@ -21,6 +21,8 @@ services:
     volumes:
       - ./config.${TASKUS_STAND:?}.yml:/config/config.yml:ro
       - ${TASKUS_SECRETS:?run through stand.sh}/github-app.pem:/run/secrets/github-app.pem:ro
+      # Prod only; elsewhere an empty stand-in (the config of t names none).
+      - ${TASKUS_WEBHOOK_SECRET:-/dev/null}:/run/secrets/webhook-secret:ro
     healthcheck:
       test: ["CMD", "/taskus", "-config", "/config/config.yml", "-healthcheck"]
       interval: 30s
