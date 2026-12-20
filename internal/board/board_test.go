@@ -615,3 +615,69 @@ func TestCountersEvery(t *testing.T) {
 		t.Fatalf("zero interval: %d closed pages, want %d", closedReads(), before+4)
 	}
 }
+
+// The typing line opens with the card added to the board last; a card that
+// never leaves the process (private, archived) is not a candidate.
+func TestLatestCard(t *testing.T) {
+	if !strings.Contains(visibleQuery, "id createdAt") {
+		t.Fatal("visibleQuery must read when the item was added")
+	}
+	cfg := config.Default().Board
+	if snap := Build(fixtureRaw(t), cfg, now); snap.Latest != "" {
+		t.Fatalf("no times, no latest card: %q", snap.Latest)
+	}
+	at := func(hours int) *time.Time {
+		v := now.Add(time.Duration(hours) * time.Hour)
+		return &v
+	}
+	raw := fixtureRaw(t)
+	for i := range raw.Items {
+		it := &raw.Items[i]
+		switch {
+		case it.Content != nil && it.Content.Number == 3176:
+			it.CreatedAt = at(-1)
+		case it.Content != nil && it.Content.Number == 3287:
+			it.CreatedAt = at(-5)
+		default:
+			it.CreatedAt = at(-10)
+		}
+	}
+	snap := Build(raw, cfg, now)
+	var id3176 string
+	for _, col := range snap.Columns {
+		for _, c := range col.Cards {
+			if c.Number == 3176 {
+				id3176 = c.ID
+			}
+		}
+	}
+	if id3176 == "" || snap.Latest != id3176 {
+		t.Fatalf("latest %q, want #3176 (%q)", snap.Latest, id3176)
+	}
+	for i := range raw.Items {
+		if it := raw.Items[i].Content; it != nil && it.Number == 3176 {
+			it.Labels.Nodes = append(it.Labels.Nodes, struct {
+				Name string `json:"name"`
+			}{Name: "private"})
+		}
+	}
+	if snap := Build(raw, cfg, now); snap.Latest != "PVTI_1" {
+		t.Fatalf("a private card is the latest: %q, want PVTI_1 (#3287)", snap.Latest)
+	}
+}
+
+// The latest card is content: a new one is a new version.
+func TestLatestCardBumpsVersion(t *testing.T) {
+	var s Store
+	snap := Build(fixtureRaw(t), config.Default().Board, now)
+	if err := s.Set(snap); err != nil {
+		t.Fatal(err)
+	}
+	snap.Latest = "PVTI_1"
+	if err := s.Set(snap); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Snapshot().Version; v != 2 {
+		t.Fatalf("version %d, want 2", v)
+	}
+}

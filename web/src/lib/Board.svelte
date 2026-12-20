@@ -5,7 +5,7 @@
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
   import { lessMotion } from "./motion";
   import TypingLine from "./TypingLine.svelte";
-  import { lineText, newCards, withoutPending } from "./typing";
+  import { latestLine, lineText, newCards, withoutPending } from "./typing";
   import type { LabelDef, Snapshot } from "./types";
 
   // Until the event stream (step 3) the page asks for the board on a period;
@@ -70,6 +70,16 @@
     pending = new Set([...pending, ...fresh.map((card) => card.id)]);
     typist.enqueue(fresh.map((card) => ({ id: card.id, text: lineText(card) })));
   }
+
+  // The typing line appears with the first board; it opens with the card
+  // added last (the owner, 20.12.2026), so it is never blank on arrival.
+  let opened = false;
+  $effect(() => {
+    if (opened || !typist || !snapshot) return;
+    opened = true;
+    const line = latestLine(snapshot);
+    if (line) typist.seed(line);
+  });
 
   function typed(id: string): void {
     const rest = new Set(pending);
