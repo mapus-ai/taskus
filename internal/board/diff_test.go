@@ -1,8 +1,11 @@
 package board
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -116,5 +119,63 @@ func TestLongestIncreasing(t *testing.T) {
 		if got := longestIncreasing(tc.in); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%v: got %v, want %v", tc.in, got, tc.want)
 		}
+	}
+}
+
+// diffCases is shared with the page (web/src/lib/events.test.ts): pairs of
+// boards and the changes Diff gives, which the page must play to the next
+// board. TASKUS_WRITE_CASES=1 rewrites it; otherwise it must match Diff.
+const diffCases = "../../web/src/lib/diff-cases.json"
+
+func TestDiffCasesForThePage(t *testing.T) {
+	r := rand.New(rand.NewPCG(3289, 1))
+	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
+	random := func() *Snapshot {
+		cols := map[string][]string{}
+		for _, i := range r.Perm(len(ids))[:r.IntN(len(ids))] {
+			status := []string{"Todo", "Ready", "Done"}[r.IntN(3)]
+			cols[status] = append(cols[status], ids[i])
+		}
+		s := snap(cols)
+		for ci := range s.Columns {
+			for k := range s.Columns[ci].Cards {
+				if r.IntN(4) == 0 {
+					s.Columns[ci].Cards[k].Priority = "High"
+				}
+			}
+		}
+		return s
+	}
+	type event struct {
+		Name string `json:"name"`
+		Data Change `json:"data"`
+	}
+	type pair struct {
+		Old    []Column `json:"old"`
+		Next   []Column `json:"next"`
+		Events []event  `json:"events"`
+	}
+	var cases []pair
+	for range 30 {
+		old, next := random(), random()
+		p := pair{Old: old.Columns, Next: next.Columns, Events: []event{}}
+		for _, ch := range Diff(old, next) {
+			p.Events = append(p.Events, event{Name: ch.Type, Data: ch})
+		}
+		cases = append(cases, p)
+	}
+	got, err := json.Marshal(cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	if os.Getenv("TASKUS_WRITE_CASES") == "1" {
+		if err := os.WriteFile(diffCases, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(diffCases)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%s is out of date (TASKUS_WRITE_CASES=1 go test ./internal/board): %v", diffCases, err)
 	}
 }
