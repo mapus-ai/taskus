@@ -8,6 +8,7 @@ import {
   noticeMaxChars,
   paceMax,
   planLine,
+  putWhole,
   replay,
   speedup,
   withoutPending,
@@ -112,6 +113,13 @@ describe("planLine", () => {
     }
   });
 
+  it("never slips on the first two characters", () => {
+    // random() = 0 makes every later character a slip; the first two stay.
+    const steps = planLine("#3291 Строка", () => 0).steps;
+    expect(steps.slice(0, 2)).toMatchObject([{ ch: "#" }, { ch: "3" }]);
+    expect(steps.some((s) => "back" in s)).toBe(true);
+  });
+
   it("plans nothing for an empty line", () => {
     expect(planLine("", seeded(1)).steps).toEqual([]);
   });
@@ -188,6 +196,15 @@ describe("mistypeOf", () => {
     const wrong = mistypeOf("Ф", seeded(11));
     expect(wrong).not.toBeNull();
     expect(wrong).toBe(wrong?.toUpperCase());
+  });
+});
+
+describe("putWhole", () => {
+  it("types up to ten waiting lines and puts the older rest down whole", () => {
+    expect(putWhole(0)).toBe(0);
+    expect(putWhole(10)).toBe(0);
+    expect(putWhole(11)).toBe(1);
+    expect(putWhole(100)).toBe(90);
   });
 });
 

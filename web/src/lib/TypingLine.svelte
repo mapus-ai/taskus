@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
-  import { betweenMs, holdMs, keepSent, maxTyped, planLine, speedup } from "./typing";
+  import { betweenMs, holdMs, keepSent, planLine, putWhole, speedup } from "./typing";
 
   // `onsent` is told when a line is down: the card may take its place then.
   let { onsent }: { onsent: (id: string) => void } = $props();
@@ -43,7 +43,7 @@
     running = true;
     try {
       while (queue.length > 0 && !gone) {
-        while (queue.length > maxTyped) await put(queue.shift()!, false);
+        for (let n = putWhole(queue.length); n > 0; n--) await put(queue.shift()!, false);
         const line = queue.shift()!;
         if (still()) {
           await put(line, false);
