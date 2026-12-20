@@ -1,10 +1,13 @@
 // The items of the bar (Header.svelte), as in templates/includes/site_bar.html
 // and about_subbar.html of mapus (mapus#3312).
 //
-// The owner's rule of 20.12.2026: a nested menu or a second row has no item
-// that repeats the link of its top item. «Производство» itself leads to the
-// board, so its second row is «Качество» only; «О проекте» itself leads to
-// /about, so its drop-down starts with «Возможности».
+// The owner's rules of 20.12.2026:
+// - a drop-down has no item that repeats the link of its top item: «О
+//   проекте» itself leads to /about, so its drop-down starts with
+//   «Возможности»;
+// - the own menu of a section, its second row, shows all of its pages:
+//   «Доска · Качество» under «Производство» («Верни раздел собственного меню
+//   "Доска" в раздел "Производство"»).
 
 export interface MenuItem {
   href: string;
@@ -22,6 +25,9 @@ export const aboutItems: readonly MenuItem[] = [
 
 // The second row of «Производство» under the base path of the build; section
 // is the page of App.svelte the item marks as current.
-export function productionItems(base: string): (MenuItem & { section: "quality" })[] {
-  return [{ href: `${base}/quality`, label: "Качество", section: "quality" }];
+export function productionItems(base: string): (MenuItem & { section: "board" | "quality" })[] {
+  return [
+    { href: base, label: "Доска", section: "board" },
+    { href: `${base}/quality`, label: "Качество", section: "quality" },
+  ];
 }
