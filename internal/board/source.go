@@ -36,10 +36,12 @@ type Raw struct {
 
 // RawItem is a project item as GraphQL returns it.
 type RawItem struct {
-	ID      string       `json:"id"`
-	Status  *selectValue `json:"status"`
-	Who     *selectValue `json:"who"`
-	Content *rawIssue    `json:"content"`
+	ID string `json:"id"`
+	// CreatedAt is when the item was added to the board.
+	CreatedAt *time.Time   `json:"createdAt"`
+	Status    *selectValue `json:"status"`
+	Who       *selectValue `json:"who"`
+	Content   *rawIssue    `json:"content"`
 }
 
 type selectValue struct {
@@ -94,7 +96,7 @@ const visibleQuery = `query($org: String!, $number: Int!, $filter: String!, $cur
     items(first: 100, after: $cursor, query: $filter, orderBy: {field: POSITION, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        id
+        id createdAt
         status: fieldValueByName(name: $status) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
         who: fieldValueByName(name: $who) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
         content {

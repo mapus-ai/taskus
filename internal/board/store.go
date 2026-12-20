@@ -27,7 +27,8 @@ func (s *Store) Set(snap Snapshot) error {
 		Counters Counters   `json:"counters"`
 		Columns  []Column   `json:"columns"`
 		Labels   []LabelDef `json:"labels"`
-	}{snap.Counters, snap.Columns, snap.Labels})
+		Latest   string     `json:"latest"`
+	}{snap.Counters, snap.Columns, snap.Labels, snap.Latest})
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Snapshot } from "./types";
 import {
+  latestLine,
   lineText,
   mistypeOf,
   neighbours,
@@ -215,5 +216,35 @@ describe("speedup", () => {
     expect(speedup(3)).toBe(2);
     expect(speedup(7)).toBe(4);
     expect(speedup(100)).toBe(4);
+  });
+});
+
+describe("latestLine", () => {
+  const snap = (latest?: string): Snapshot => ({
+    version: 1,
+    loaded_at: "2026-12-20T00:00:00Z",
+    counters: { done: 0, day: 0, week: 0, month: 0 },
+    labels: [],
+    latest,
+    columns: [
+      { status: "Todo", title: "Бэклог", count: 1, cards: [{ id: "a", number: 1, title: "Один", priority: "Medium" }] },
+      {
+        status: "Ready",
+        title: "Проработаны",
+        count: 2,
+        cards: [
+          { id: "b", number: 2, title: "Два", priority: "Medium" },
+          { id: "c", number: 3, hidden: true, priority: "High" },
+        ],
+      },
+    ],
+  });
+  it("is the line of the card added last, in any column", () => {
+    expect(latestLine(snap("b"))).toBe("#2 Два");
+    expect(latestLine(snap("c"))).toBe("#3 Задача скрыта");
+  });
+  it("is none without a latest card or when it left the board", () => {
+    expect(latestLine(snap())).toBeNull();
+    expect(latestLine(snap("gone"))).toBeNull();
   });
 });

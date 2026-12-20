@@ -24,6 +24,9 @@ type Snapshot struct {
 	Counters Counters   `json:"counters"`
 	Columns  []Column   `json:"columns"`
 	Labels   []LabelDef `json:"labels"`
+	// Latest is the card last added to the board, among those shown: the
+	// typing line opens with it, as the line typed last.
+	Latest string `json:"latest,omitempty"`
 }
 
 // Counters are the done tasks: all time and over sliding windows.
@@ -98,6 +101,7 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 	}
 
 	seen := make(map[string]bool, len(raw.Items))
+	var latestAt time.Time
 	for _, item := range raw.Items {
 		if item.Status == nil || item.Content == nil || item.Content.Typename != "Issue" {
 			continue // drafts and pull requests are not tasks
@@ -107,6 +111,9 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 			continue
 		}
 		seen[item.ID] = true
+		if item.CreatedAt != nil && item.CreatedAt.After(latestAt) {
+			snap.Latest, latestAt = item.ID, *item.CreatedAt
+		}
 		snap.Columns[col].Cards = append(snap.Columns[col].Cards, buildCard(item, cfg, allowed, order))
 	}
 	for i := range snap.Columns {

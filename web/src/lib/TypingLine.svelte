@@ -39,6 +39,14 @@
     if (!running) void run();
   }
 
+  // The page opens with the last typed line already above the caret; it is
+  // not announced (nothing happened while the reader watched).
+  export function seed(text: string): void {
+    if (running || queue.length > 0 || sent.length > 0) return;
+    lastKey++;
+    sent = [{ key: lastKey, text }];
+  }
+
   async function run(): Promise<void> {
     running = true;
     try {
@@ -137,9 +145,14 @@
   .live {
     color: var(--ink);
   }
-  /* Typed lines fade with distance from the live one. */
+  /* Typed lines fade with distance from the live one. A typed line keeps one
+     row: wrapped, only its tail would show above the caret on a phone, and
+     the number with the start of the title is what tells the task. */
   .sent {
     color: var(--ink-2);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .sent:nth-last-child(3) {
     opacity: 0.55;
