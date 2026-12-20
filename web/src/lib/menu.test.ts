@@ -1,33 +1,67 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { aboutHref, aboutItems, productionItems } from "./menu";
+import { currentSection, dropdown, secondRow, sections, type Section } from "./menu";
 
-// The owner's rules of 20.12.2026: no drop-down item repeats its top item's
-// link; the own menu of a section, its second row, shows all of its pages.
+// The owner's rules of 20.12.2026, for any section, present or future:
+// - the active section has no drop-down: its second row is its menu;
+// - a drop-down never repeats its top item's link;
+// - the second row shows all the pages of the active section.
 describe("menu", () => {
-  it("drops «О проекте» from its own drop-down, the rest in the order of mapus", () => {
-    expect(aboutItems.map((i) => [i.href, i.label])).toEqual([
-      ["/about/features", "Возможности"],
-      ["/terms", "Пользовательское соглашение"],
-      ["/terms/paid-services-terms", "Условия платных услуг"],
-      ["/privacy", "Персональные данные"],
+  const all = sections("/elsewhere");
+  const by = (key: string) => all.find((s) => s.key === key)!;
+  const hrefs = (pages: readonly { href: string }[]) => pages.map((p) => p.href);
+
+  it("lists the sections of mapus in its order", () => {
+    expect(all.map((s) => [s.key, s.href, s.label])).toEqual([
+      ["home", "/", "Главная"],
+      ["production", "/elsewhere", "Производство"],
+      ["about", "/about", "О проекте"],
     ]);
-    expect(aboutItems.map((i) => i.href)).not.toContain(aboutHref);
+    expect(currentSection).toBe("production");
   });
 
-  it("shows both pages of «Производство» in its second row", () => {
-    // A base of no stand, so the list must take it, not know it.
-    expect(productionItems("/elsewhere")).toEqual([
-      { href: "/elsewhere", label: "Доска", section: "board" },
-      { href: "/elsewhere/quality", label: "Качество", section: "quality" },
+  it("gives the active section no drop-down and the others theirs without a duplicate", () => {
+    expect(dropdown(by("production"), "production")).toEqual([]);
+    expect(dropdown(by("home"), "production")).toEqual([]);
+    expect(hrefs(dropdown(by("about"), "production"))).toEqual([
+      "/about/features",
+      "/terms",
+      "/terms/paid-services-terms",
+      "/privacy",
     ]);
+    // The same sections seen from «О проекте» (the pages of mapus there).
+    expect(dropdown(by("about"), "about")).toEqual([]);
+    expect(hrefs(dropdown(by("production"), "about"))).toEqual(["/elsewhere/quality"]);
+  });
+
+  it("holds for a section added later", () => {
+    const blog: Section = {
+      key: "blog",
+      href: "/blog",
+      label: "Блог",
+      pages: [
+        { key: "blog", href: "/blog", label: "Блог" },
+        { key: "news", href: "/blog/news", label: "Новости" },
+      ],
+    };
+    expect(hrefs(dropdown(blog, "production"))).toEqual(["/blog/news"]);
+    expect(dropdown(blog, "blog")).toEqual([]);
+    expect(hrefs(secondRow([...all, blog], "blog"))).toEqual(["/blog", "/blog/news"]);
+  });
+
+  it("shows all the pages of the active section in its second row", () => {
+    expect(secondRow(all, "production").map((p) => [p.key, p.href, p.label])).toEqual([
+      ["board", "/elsewhere", "Доска"],
+      ["quality", "/elsewhere/quality", "Качество"],
+    ]);
+    expect(secondRow(all, "about")[0]!.href).toBe("/about");
   });
 });
 
 describe("Header", () => {
-  // The build's base, as on a stand (Vitest itself runs with "/").
-  // The renderer comes after the reset too: one Svelte runtime for both.
+  // The build's base, as on a stand (Vitest itself runs with "/"). The
+  // renderer comes after the reset too: one Svelte runtime for both.
   let Header: typeof import("./Header.svelte").default;
   let render: typeof import("svelte/server").render;
   beforeAll(async () => {
@@ -46,17 +80,23 @@ describe("Header", () => {
       .matchAll(/<a href="([^"]*)"([^>]*)>([^<]*)/g)].map((m) => [m[1], m[3], (m[2] ?? "").includes("aria-current")]);
 
   for (const section of ["board", "quality"] as const) {
-    it(`renders the drop-down without its top item and the whole second row on the ${section} page`, () => {
+    it(`renders the active «Производство» as a plain current link on the ${section} page`, () => {
       const { body } = render(Header, { props: { section } });
-      const drop = links(body, 'class="site-bar-sub"', "</ul>");
-      expect(drop.map(([href]) => href)).toEqual(aboutItems.map((i) => i.href));
-      const row = links(body, 'class="site-subbar"', "</nav>");
-      expect(row).toEqual([
+      // One drop-down, one caret: «О проекте»'s; none at «Производство».
+      expect(body.match(/class="site-bar-sub"/g)).toHaveLength(1);
+      expect(body.match(/site-bar-caret/g)).toHaveLength(1);
+      expect(body).toContain('<a href="/production" aria-current="page">Производство</a>');
+      expect(body).not.toContain('aria-label="Производство"><li>');
+      expect(links(body, 'class="site-bar-sub"', "</ul>").map(([href]) => href)).toEqual([
+        "/about/features",
+        "/terms",
+        "/terms/paid-services-terms",
+        "/privacy",
+      ]);
+      expect(links(body, 'class="site-subbar"', "</nav>")).toEqual([
         ["/production", "Доска", section === "board"],
         ["/production/quality", "Качество", section === "quality"],
       ]);
-      // «Производство» of the top row is the way to the board, and it is current.
-      expect(body).toContain('<a href="/production" aria-current="page">Производство</a>');
     });
   }
 });
