@@ -101,6 +101,9 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 	}
 
 	seen := make(map[string]bool, len(raw.Items))
+	// created[col][i] is when the issue of Cards[i] was opened, for the
+	// columns ordered by it.
+	created := make([][]time.Time, len(snap.Columns))
 	var latestAt time.Time
 	for _, item := range raw.Items {
 		if item.Status == nil || item.Content == nil || item.Content.Typename != "Issue" {
@@ -115,12 +118,43 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 			snap.Latest, latestAt = item.ID, *item.CreatedAt
 		}
 		snap.Columns[col].Cards = append(snap.Columns[col].Cards, buildCard(item, cfg, allowed, order))
+		created[col] = append(created[col], issueCreated(item))
 	}
 	for i := range snap.Columns {
+		if cfg.Columns[i].Order == config.OrderNewest {
+			newestFirst(snap.Columns[i].Cards, created[i])
+		}
 		snap.Columns[i].Count = len(snap.Columns[i].Cards)
 	}
 	snap.Counters = countDone(raw, now)
 	return snap
+}
+
+// issueCreated is when the issue was opened; a read without that time falls
+// back to when it was added to the board, and the zero time sorts last.
+func issueCreated(item RawItem) time.Time {
+	if item.Content.CreatedAt != nil {
+		return *item.Content.CreatedAt
+	}
+	if item.CreatedAt != nil {
+		return *item.CreatedAt
+	}
+	return time.Time{}
+}
+
+// newestFirst sorts cards by the times beside them, newest first; equal
+// times keep the board's order.
+func newestFirst(cards []Card, at []time.Time) {
+	idx := make([]int, len(cards))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return at[b].Compare(at[a]) })
+	sorted := make([]Card, len(cards))
+	for i, j := range idx {
+		sorted[i] = cards[j]
+	}
+	copy(cards, sorted)
 }
 
 func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order func(string) int) Card {

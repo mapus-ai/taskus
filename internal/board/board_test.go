@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -679,5 +680,58 @@ func TestLatestCardBumpsVersion(t *testing.T) {
 	}
 	if v := s.Snapshot().Version; v != 2 {
 		t.Fatalf("version %d, want 2", v)
+	}
+}
+
+// «Бэклог» shows the issue opened last on top (the owner's words of
+// 20.12.2026); a column without an order keeps the board's (POSITION).
+func TestBacklogNewestFirst(t *testing.T) {
+	cfg := config.Default().Board
+	if cfg.Columns[0].Status != "Todo" || cfg.Columns[0].Order != config.OrderNewest {
+		t.Fatalf("Бэклог is not ordered by creation: %+v", cfg.Columns[0])
+	}
+	if !strings.Contains(itemFields, "stateReason createdAt closedAt") {
+		t.Fatal("itemFields must read when the issue was opened")
+	}
+	at := func(days int) *time.Time {
+		v := now.AddDate(0, 0, days)
+		return &v
+	}
+	base := fixtureRaw(t).Items[0] // PVTI_1, #3287, Todo
+	item := func(id string, number int, status string, opened, added *time.Time) RawItem {
+		it := base
+		content := *base.Content
+		it.ID, it.Content, it.CreatedAt = id, &content, added
+		it.Content.Number, it.Content.CreatedAt = number, opened
+		it.Status = &selectValue{Name: status}
+		return it
+	}
+	// Board order (POSITION) first to last.
+	raw := Raw{Items: []RawItem{
+		item("A", 1, "Todo", at(-30), nil),
+		item("B", 2, "Todo", at(-2), nil),
+		item("C", 3, "Todo", nil, at(-1)), // no issue time: added to the board
+		item("D", 4, "Todo", nil, nil),    // no time at all: last
+		item("E", 5, "Todo", at(-2), nil), // a tie with B keeps the board order
+		item("F", 6, "Todo", at(-10), nil),
+		item("R1", 7, "Ready", at(-30), nil),
+		item("R2", 8, "Ready", at(-1), nil),
+	}}
+	numbers := func(cs []Card) []int {
+		var out []int
+		for _, c := range cs {
+			out = append(out, c.Number)
+		}
+		return out
+	}
+	snap := Build(raw, cfg, now)
+	if got, want := numbers(cards(snap, "Todo")), []int{3, 2, 5, 6, 1, 4}; !slices.Equal(got, want) {
+		t.Fatalf("Бэклог %v, want %v", got, want)
+	}
+	if got, want := numbers(cards(snap, "Ready")), []int{7, 8}; !slices.Equal(got, want) {
+		t.Fatalf("Проработаны %v, want the board order %v", got, want)
+	}
+	if snap.Columns[0].Count != 6 {
+		t.Fatalf("count %d", snap.Columns[0].Count)
 	}
 }
