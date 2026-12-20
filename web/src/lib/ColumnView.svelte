@@ -9,7 +9,7 @@
   const id = $derived(`col-${column.status.replace(/\W+/g, "-").toLowerCase()}`);
 </script>
 
-<section class="col" aria-labelledby={id}>
+<section class="col" aria-labelledby={id} data-status={column.status}>
   <header>
     <h2 {id}>{column.title}</h2>
     <span class="count" title="{column.count} {plural(column.count, 'задача', 'задачи', 'задач')}">
@@ -20,7 +20,7 @@
        needs its column to fly from. -->
   <ul class="cards">
     {#each column.cards as card (card.id)}
-      <li in:receive={{ key: card.id }} out:send={{ key: card.id }} animate:shift>
+      <li in:receive={{ key: card.id }} out:send={{ key: card.id }} animate:shift data-card={card.id}>
         <CardView {card} {labels} />
       </li>
     {/each}

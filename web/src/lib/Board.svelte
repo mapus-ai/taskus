@@ -2,6 +2,8 @@
   import { formatTime, isNewer, isStale } from "./board";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
+  import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
+  import { lessMotion } from "./motion";
   import TypingLine from "./TypingLine.svelte";
   import { lineText, newCards, withoutPending } from "./typing";
   import type { LabelDef, Snapshot } from "./types";
@@ -17,12 +19,51 @@
   // New cards wait off the board while their line is typed (plan decision 15).
   let pending = $state(new Set<string>());
   let typist: ReturnType<typeof TypingLine> | undefined = $state();
+  let strip: HTMLDivElement | undefined = $state();
+  // When the visitor last touched the page: the view follows only after idleMs.
+  let touchedAt = 0;
+  let loading = false;
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
   const columns = $derived((snapshot?.columns ?? []).map((column) => withoutPending(column, pending)));
 
-  function show(next: Snapshot): void {
+  // A card about to land out of sight: scroll the page (or the strip of
+  // columns on a narrow screen) to the landing spot first, then let it fly.
+  async function follow(next: Snapshot): Promise<void> {
+    if (!snapshot || !strip || lessMotion() || document.hidden || Date.now() - touchedAt < idleMs) return;
+    const move = moves(snapshot, next).find((m) => !pending.has(m.id));
+    if (!move) return;
+    const column = document.querySelector<HTMLElement>(`[data-status="${CSS.escape(move.to)}"]`);
+    if (!column) return;
+    const near = landingNeighbour(snapshot, next, move);
+    const neighbour = near && column.querySelector<HTMLElement>(`[data-card="${CSS.escape(near.id)}"]`);
+    let top: number;
+    let bottom: number;
+    if (neighbour) {
+      const box = neighbour.getBoundingClientRect();
+      top = near.above ? box.top : box.bottom;
+      bottom = top + box.height;
+    } else {
+      const list = (column.querySelector(".cards") ?? column).getBoundingClientRect();
+      top = list.top;
+      bottom = list.top + 120;
+    }
+    const dy = scrollDelta(top, bottom, innerHeight, 80);
+    let dx = 0;
+    if (strip.scrollWidth > strip.clientWidth + 1) {
+      const view = strip.getBoundingClientRect();
+      const box = column.getBoundingClientRect();
+      dx = scrollDelta(box.left - view.left, box.right - view.left, strip.clientWidth, 0);
+    }
+    if ((dx === 0 && dy === 0) || !withinReach(dy, innerHeight)) return;
+    if (dx !== 0) strip.scrollBy({ left: dx, behavior: "smooth" });
+    if (dy !== 0) scrollBy({ top: dy, behavior: "smooth" });
+    await new Promise((resolve) => setTimeout(resolve, settleMs));
+  }
+
+  async function show(next: Snapshot): Promise<void> {
+    await follow(next);
     const fresh = typist ? newCards(snapshot, next) : [];
     snapshot = next;
     if (fresh.length === 0 || !typist) return;
@@ -37,17 +78,20 @@
   }
 
   async function load(): Promise<void> {
+    if (loading) return;
+    loading = true;
     try {
       const resp = await fetch(url, { cache: "no-cache", headers: { Accept: "application/json" } });
       if (resp.status === 503) return; // the service is still loading the board
       if (!resp.ok) throw new Error(`${resp.status}`);
       const next = (await resp.json()) as Snapshot;
-      if (isNewer(snapshot, next)) show(next);
+      if (isNewer(snapshot, next)) await show(next);
       failed = false;
     } catch {
       failed = true;
     } finally {
       now = new Date();
+      loading = false;
     }
   }
 
@@ -60,9 +104,16 @@
       if (document.visibilityState === "visible") void load();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // Our own smooth scroll fires no wheel, touch, key or pointer event.
+    const touched = () => {
+      touchedAt = Date.now();
+    };
+    const touches = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    for (const name of touches) addEventListener(name, touched, { passive: true });
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      for (const name of touches) removeEventListener(name, touched);
     };
   });
 </script>
@@ -85,7 +136,7 @@
   </div>
   {#if snapshot}
     <TypingLine bind:this={typist} onsent={typed} />
-    <div class="columns">
+    <div class="columns" bind:this={strip}>
       {#each columns as column (column.status)}
         <ColumnView {column} {labels} />
       {/each}
