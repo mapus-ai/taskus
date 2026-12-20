@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The workshop is a few pages under /workshop; links between them are
+  // The production section is a few pages under /production; links between them are
   // plain links, the server answers each path with this page.
   import Board from "./lib/Board.svelte";
   import Header from "./lib/Header.svelte";
@@ -7,7 +7,7 @@
   import { route } from "./lib/quality";
 
   const at = route(location.pathname);
-  document.title = at === "board" ? "Доска — Мастерская Mapus" : "Качество — Мастерская Mapus";
+  document.title = at === "board" ? "Доска — Производство Mapus" : "Качество — Производство Mapus";
 </script>
 
 <Header section={at} />

@@ -329,7 +329,7 @@ func TestSyncerRunPauses(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	store := &Store{}
 	e := echo.New()
-	Routes(store)(e.Group("/workshop"))
+	Routes(store)(e.Group("/production"))
 	do := func(method, path string, header ...string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
 		for i := 0; i+1 < len(header); i += 2 {
@@ -340,7 +340,7 @@ func TestRoutes(t *testing.T) {
 		return rec
 	}
 
-	rec := do(http.MethodGet, "/workshop/api/quality")
+	rec := do(http.MethodGet, "/production/api/quality")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "60" {
 		t.Fatalf("before the first load: %d %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
@@ -349,7 +349,7 @@ func TestRoutes(t *testing.T) {
 	if err := store.Set(snap); err != nil {
 		t.Fatal(err)
 	}
-	rec = do(http.MethodGet, "/workshop/api/quality")
+	rec = do(http.MethodGet, "/production/api/quality")
 	etag := rec.Header().Get("ETag")
 	if rec.Code != http.StatusOK || etag == "" || rec.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("after the load: %d %q", rec.Code, etag)
@@ -358,16 +358,16 @@ func TestRoutes(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Latest == nil || got.Latest.Block.Index == nil || *got.Latest.Block.Index != 71 {
 		t.Fatalf("body %s: %v", rec.Body.String(), err)
 	}
-	if rec = do(http.MethodGet, "/workshop/api/quality", "If-None-Match", etag); rec.Code != http.StatusNotModified {
+	if rec = do(http.MethodGet, "/production/api/quality", "If-None-Match", etag); rec.Code != http.StatusNotModified {
 		t.Fatalf("If-None-Match: %d", rec.Code)
 	}
-	if rec = do(http.MethodHead, "/workshop/api/quality"); rec.Code != http.StatusOK {
+	if rec = do(http.MethodHead, "/production/api/quality"); rec.Code != http.StatusOK {
 		t.Fatalf("HEAD: %d", rec.Code)
 	}
 
 	// No report text and no list of reports leave the service (the owner's
 	// decision 18 of 20.12.2026): the answer is the index and the series.
-	rec = do(http.MethodGet, "/workshop/api/quality")
+	rec = do(http.MethodGet, "/production/api/quality")
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(rec.Body.Bytes(), &top); err != nil {
 		t.Fatal(err)
@@ -381,10 +381,10 @@ func TestRoutes(t *testing.T) {
 			t.Errorf("the answer carries %q", word)
 		}
 	}
-	if rec = do(http.MethodGet, "/workshop/api/quality/reports/2026-12-18_14d"); rec.Code != http.StatusNotFound {
+	if rec = do(http.MethodGet, "/production/api/quality/reports/2026-12-18_14d"); rec.Code != http.StatusNotFound {
 		t.Fatalf("report pages are gone: %d", rec.Code)
 	}
-	if rec = do(http.MethodPost, "/workshop/api/quality"); rec.Code != http.StatusMethodNotAllowed {
+	if rec = do(http.MethodPost, "/production/api/quality"); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST: %d", rec.Code)
 	}
 }

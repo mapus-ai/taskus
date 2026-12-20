@@ -69,9 +69,10 @@ describe("versionRuns", () => {
 });
 
 describe("route", () => {
-  it("maps the paths of the workshop", () => {
-    expect(route("/workshop")).toBe("board");
-    expect(route("/workshop/quality")).toBe("quality");
-    expect(route("/workshop/quality/2026-12-18_14d")).toBe("board");
+  it("maps the paths of the production section", () => {
+    // Vitest leaves BASE_URL at "/", so the base of the build is passed.
+    expect(route("/production", "/production")).toBe("board");
+    expect(route("/production/quality", "/production")).toBe("quality");
+    expect(route("/production/quality/2026-12-18_14d", "/production")).toBe("board");
   });
 });

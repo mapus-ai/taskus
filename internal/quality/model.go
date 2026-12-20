@@ -8,7 +8,7 @@ import (
 
 // Snapshot is what <base>/api/quality returns: the index and its series.
 // The text of the reports and their list stay inside (the owner's decision
-// 18 of 20.12.2026: the workshop shows the index, К1–К7 and the chart).
+// 18 of 20.12.2026: the production section shows the index, К1–К7 and the chart).
 type Snapshot struct {
 	// Version grows when the content changes.
 	Version  int       `json:"version"`

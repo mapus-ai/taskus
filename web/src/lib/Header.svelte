@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The top bar of the workshop with its sections.
+  // The top bar of the production section with its pages.
+  import { base } from "./base";
+
   let { section }: { section: "board" | "quality" } = $props();
-  const base = "/workshop";
 </script>
 
 <header class="top">
@@ -19,7 +20,7 @@
           />
         </svg>
       </a>
-      <a class="name" href={base}>Мастерская</a>
+      <a class="name" href={base}>Производство</a>
     </div>
     <nav aria-label="Разделы">
       <a href={base} aria-current={section === "board" ? "page" : undefined}>Доска</a>

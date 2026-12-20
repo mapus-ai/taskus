@@ -164,8 +164,17 @@ current_sha() {
   fi
 }
 
+# The base path a release serves, from its config (/production; releases
+# before the rename say /workshop, so a rollback checks the right address).
+base_path() {
+  local path
+  path=$(awk '$1 == "base_path:" { print $2; exit }' "$STAND_DIR/releases/$1/config.$TASKUS_STAND.yml" 2>/dev/null)
+  echo "${path:-/workshop}"
+}
+
 wait_healthy() {
-  local sha=$1 url="http://127.0.0.1:$TASKUS_PORT/workshop/healthz" body
+  local sha=$1 url body
+  url="http://127.0.0.1:$TASKUS_PORT$(base_path "$sha")/healthz"
   for _ in $(seq 1 30); do
     if body=$(curl -fsS --max-time 3 "$url" 2>/dev/null) &&
       [[ $(jq -r .version <<<"$body") == "$sha" ]]; then
@@ -236,7 +245,7 @@ case $cmd in
     echo "current:  $(current_sha)"
     echo "previous: $(cat "$STAND_DIR/previous" 2>/dev/null || echo -)"
     docker ps --filter "name=^${COMPOSE_PROJECT_NAME}\$" --format '{{.Names}} {{.Status}} {{.Image}}'
-    curl -fsS --max-time 3 "http://127.0.0.1:$TASKUS_PORT/workshop/healthz" && echo
+    curl -fsS --max-time 3 "http://127.0.0.1:$TASKUS_PORT$(base_path "$(current_sha)")/healthz" && echo
     ;;
   *)
     die "unknown command $cmd (deploy, rollback, status)"

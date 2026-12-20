@@ -1,4 +1,4 @@
-// The board as GET /workshop/api/board returns it (internal/board, Snapshot).
+// The board as GET /production/api/board returns it (internal/board, Snapshot).
 
 export interface Snapshot {
   version: number;

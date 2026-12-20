@@ -238,9 +238,9 @@ func TestStoreVersions(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	var store Store
 	e := echo.New()
-	Routes(&store)(e.Group("/workshop"))
+	Routes(&store)(e.Group("/production"))
 	get := func(header ...string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/workshop/api/board", nil)
+		req := httptest.NewRequest(http.MethodGet, "/production/api/board", nil)
 		if len(header) == 2 {
 			req.Header.Set(header[0], header[1])
 		}
@@ -265,7 +265,7 @@ func TestRoutes(t *testing.T) {
 		t.Fatalf("revalidation: %d", rec.Code)
 	}
 	head := httptest.NewRecorder()
-	e.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/workshop/api/board", nil))
+	e.ServeHTTP(head, httptest.NewRequest(http.MethodHead, "/production/api/board", nil))
 	if head.Code != http.StatusOK || head.Header().Get("ETag") != rec.Header().Get("ETag") {
 		t.Fatalf("HEAD: %d %v", head.Code, head.Header())
 	}

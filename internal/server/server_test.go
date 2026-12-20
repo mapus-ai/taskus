@@ -19,7 +19,7 @@ func newTestServer(t *testing.T, static fstest.MapFS, noIndex bool) *echo.Echo {
 	t.Helper()
 	var fsys = static
 	opts := Options{
-		BasePath: "/workshop",
+		BasePath: "/production",
 		NoIndex:  noIndex,
 		Metrics:  metrics.NewHTTP(prometheus.NewRegistry()),
 		Health:   func() map[string]any { return map[string]any{"version": "test"} },
@@ -49,7 +49,7 @@ var built = fstest.MapFS{
 }
 
 func TestIndex(t *testing.T) {
-	rec := get(t, newTestServer(t, built, false), "/workshop")
+	rec := get(t, newTestServer(t, built, false), "/production")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>t</title>") {
 		t.Fatalf("index: %d %q", rec.Code, rec.Body.String())
 	}
@@ -59,21 +59,21 @@ func TestIndex(t *testing.T) {
 }
 
 func TestPlaceholderWithoutFrontend(t *testing.T) {
-	rec := get(t, newTestServer(t, nil, false), "/workshop")
+	rec := get(t, newTestServer(t, nil, false), "/production")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "npm run build") {
 		t.Fatalf("placeholder: %d %q", rec.Code, rec.Body.String())
 	}
 }
 
 func TestTrailingSlashRedirects(t *testing.T) {
-	rec := get(t, newTestServer(t, built, false), "/workshop/")
-	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/workshop" {
+	rec := get(t, newTestServer(t, built, false), "/production/")
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/production" {
 		t.Fatalf("got %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
 
 func TestSecurityHeaders(t *testing.T) {
-	for _, path := range []string{"/workshop", "/workshop/healthz", "/workshop/nope"} {
+	for _, path := range []string{"/production", "/production/healthz", "/production/nope"} {
 		rec := get(t, newTestServer(t, built, false), path)
 		h := rec.Header()
 		if h.Get("Content-Security-Policy") != ContentSecurityPolicy {
@@ -86,13 +86,13 @@ func TestSecurityHeaders(t *testing.T) {
 			t.Errorf("%s: X-Robots-Tag must be off by default", path)
 		}
 	}
-	if got := get(t, newTestServer(t, built, true), "/workshop").Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
+	if got := get(t, newTestServer(t, built, true), "/production").Header().Get("X-Robots-Tag"); got != "noindex, nofollow" {
 		t.Errorf("noindex stand: X-Robots-Tag %q", got)
 	}
 }
 
 func TestHealthz(t *testing.T) {
-	rec := get(t, newTestServer(t, built, false), "/workshop/healthz")
+	rec := get(t, newTestServer(t, built, false), "/production/healthz")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("healthz %d", rec.Code)
 	}
@@ -104,7 +104,7 @@ func TestHealthz(t *testing.T) {
 
 func TestAssets(t *testing.T) {
 	e := newTestServer(t, built, false)
-	rec := get(t, e, "/workshop/assets/index-abc.js")
+	rec := get(t, e, "/production/assets/index-abc.js")
 	if rec.Code != http.StatusOK || rec.Body.String() != "console.log(1)" {
 		t.Fatalf("asset: %d %q", rec.Code, rec.Body.String())
 	}
@@ -114,15 +114,15 @@ func TestAssets(t *testing.T) {
 	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
 		t.Errorf("hashed asset must be immutable, got %q", rec.Header().Get("Cache-Control"))
 	}
-	if rec := get(t, e, "/workshop/assets/fonts/x.woff2"); rec.Code != http.StatusOK {
+	if rec := get(t, e, "/production/assets/fonts/x.woff2"); rec.Code != http.StatusOK {
 		t.Errorf("nested asset: %d", rec.Code)
 	}
 	for _, path := range []string{
-		"/workshop/assets/",
-		"/workshop/assets/fonts",
-		"/workshop/assets/missing.js",
-		"/workshop/assets/../index.html",
-		"/workshop/assets/%2e%2e/index.html",
+		"/production/assets/",
+		"/production/assets/fonts",
+		"/production/assets/missing.js",
+		"/production/assets/../index.html",
+		"/production/assets/%2e%2e/index.html",
 	} {
 		if rec := get(t, e, path); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: want 404, got %d %q", path, rec.Code, rec.Body.String())
@@ -131,7 +131,7 @@ func TestAssets(t *testing.T) {
 }
 
 func TestNotFoundIsJSON(t *testing.T) {
-	rec := get(t, newTestServer(t, built, false), "/workshop/nope")
+	rec := get(t, newTestServer(t, built, false), "/production/nope")
 	if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("got %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
@@ -139,7 +139,7 @@ func TestNotFoundIsJSON(t *testing.T) {
 
 func TestOnlyGet(t *testing.T) {
 	e := newTestServer(t, built, false)
-	req := httptest.NewRequest(http.MethodPost, "/workshop", strings.NewReader("x"))
+	req := httptest.NewRequest(http.MethodPost, "/production", strings.NewReader("x"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
@@ -149,11 +149,11 @@ func TestOnlyGet(t *testing.T) {
 
 func TestBodyLimit(t *testing.T) {
 	e := newTestServer(t, built, false)
-	e.POST("/workshop/echo", func(c echo.Context) error {
+	e.POST("/production/echo", func(c echo.Context) error {
 		_, err := io.ReadAll(c.Request().Body)
 		return err
 	})
-	req := httptest.NewRequest(http.MethodPost, "/workshop/echo", strings.NewReader(strings.Repeat("x", 65<<10)))
+	req := httptest.NewRequest(http.MethodPost, "/production/echo", strings.NewReader(strings.Repeat("x", 65<<10)))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
@@ -173,7 +173,7 @@ func TestContentSecurityPolicyText(t *testing.T) {
 func TestRateLimit(t *testing.T) {
 	e := newTestServer(t, built, false)
 	hit := func(ip string) int {
-		req := httptest.NewRequest(http.MethodGet, "/workshop/healthz", nil)
+		req := httptest.NewRequest(http.MethodGet, "/production/healthz", nil)
 		req.RemoteAddr = ip + ":1234"
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
@@ -216,11 +216,11 @@ func TestHead(t *testing.T) {
 	client := srv.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for path, want := range map[string]int{
-		"/workshop":                     http.StatusOK,
-		"/workshop/":                    http.StatusMovedPermanently,
-		"/workshop/healthz":             http.StatusOK,
-		"/workshop/assets/index-abc.js": http.StatusOK,
-		"/workshop/nope":                http.StatusNotFound,
+		"/production":                     http.StatusOK,
+		"/production/":                    http.StatusMovedPermanently,
+		"/production/healthz":             http.StatusOK,
+		"/production/assets/index-abc.js": http.StatusOK,
+		"/production/nope":                http.StatusNotFound,
 	} {
 		req, _ := http.NewRequest(http.MethodHead, srv.URL+path, nil)
 		resp, err := client.Do(req)
@@ -241,17 +241,17 @@ func TestHead(t *testing.T) {
 // Page paths of the frontend answer with index.html; their neighbours do not.
 func TestPages(t *testing.T) {
 	e := New(Options{
-		BasePath: "/workshop", Static: built,
+		BasePath: "/production", Static: built,
 		Metrics: metrics.NewHTTP(prometheus.NewRegistry()),
 		Pages:   []string{"/quality", "/quality/:name"},
 	})
-	for _, path := range []string{"/workshop/quality", "/workshop/quality/2026-12-18_14d"} {
+	for _, path := range []string{"/production/quality", "/production/quality/2026-12-18_14d"} {
 		rec := get(t, e, path)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>t</title>") {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	for _, path := range []string{"/workshop/qualityx", "/workshop/quality/a/b"} {
+	for _, path := range []string{"/production/qualityx", "/production/quality/a/b"} {
 		if rec := get(t, e, path); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d", path, rec.Code)
 		}
@@ -265,10 +265,10 @@ func TestIndexLinksTheNumberedSiteCSS(t *testing.T) {
 		`<!doctype html><link rel="stylesheet" href="/static/css/site.css" /><title>t</title>`)}}
 	href := "/static/css/123/site.css"
 	e := New(Options{
-		BasePath: "/workshop", Static: page, Pages: []string{"/quality"},
+		BasePath: "/production", Static: page, Pages: []string{"/quality"},
 		SiteCSS: func() string { return href },
 	})
-	for _, path := range []string{"/workshop", "/workshop/quality"} {
+	for _, path := range []string{"/production", "/production/quality"} {
 		body := get(t, e, path).Body.String()
 		if !strings.Contains(body, `href="/static/css/123/site.css"`) || strings.Contains(body, `href="/static/css/site.css"`) {
 			t.Fatalf("%s: %q", path, body)
@@ -276,7 +276,7 @@ func TestIndexLinksTheNumberedSiteCSS(t *testing.T) {
 	}
 	// Without a readable sheet the plain address stays.
 	href = "/static/css/site.css"
-	if body := get(t, e, "/workshop").Body.String(); !strings.Contains(body, `href="/static/css/site.css"`) {
+	if body := get(t, e, "/production").Body.String(); !strings.Contains(body, `href="/static/css/site.css"`) {
 		t.Fatalf("plain: %q", body)
 	}
 }

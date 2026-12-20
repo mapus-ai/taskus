@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatTime, isNewer, isStale } from "./board";
+  import { base } from "./base";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
@@ -15,8 +16,8 @@
   // asks for the board on a period; the server answers 304 while nothing
   // changed.
   const pollMs = 10_000;
-  const url = "/workshop/api/board";
-  const streamUrl = "/workshop/events";
+  const url = `${base}/api/board`;
+  const streamUrl = `${base}/events`;
   // The stream is alive while something came within this time: a ping
   // every 25 s and a head after every reload.
   const aliveMs = 60_000;

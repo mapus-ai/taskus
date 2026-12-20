@@ -1,4 +1,4 @@
-// Command taskus serves the Mapus task board and quality showcase at /workshop.
+// Command taskus serves the Mapus task board and quality showcase at /production.
 //
 //	taskus -config /config/config.yml   # run the service
 //	taskus -config ... -healthcheck     # probe the running service (container health check)
