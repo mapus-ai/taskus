@@ -155,8 +155,10 @@ func (s *Syncer) reread(ctx context.Context, p Poke) {
 	if len(targets) > 0 {
 		read, err := rr.Reread(ctx, targets)
 		if err != nil {
+			// The change must not wait for the next reload: reload now.
 			s.Metrics.reread("error", 0)
-			s.Logger.Warn("board reread failed", "error", err, "targets", len(targets))
+			s.Logger.Warn("board reread failed, reloading", "error", err, "targets", len(targets))
+			_ = s.Once(ctx)
 			return
 		}
 		raw = Patch(raw, read)

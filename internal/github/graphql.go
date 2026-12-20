@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,6 +45,13 @@ const maxAnswer = 16 << 20
 // Do runs the query and decodes "data" into out. A partial answer with
 // errors is an error: the board must not be built from half of a page.
 func (g *GraphQL) Do(ctx context.Context, query string, vars map[string]any, out any) error {
+	return g.DoTolerant(ctx, query, vars, out)
+}
+
+// DoTolerant is Do that still decodes the answer when every error is of
+// one of the tolerated types: nodes(ids:) answers null and NOT_FOUND for an
+// item deleted since the webhook, and that is an answer, not a failure.
+func (g *GraphQL) DoTolerant(ctx context.Context, query string, vars map[string]any, out any, tolerate ...string) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
 	if err != nil {
 		return err
@@ -71,13 +79,20 @@ func (g *GraphQL) Do(ctx context.Context, query string, vars map[string]any, out
 	var envelope struct {
 		Data   json.RawMessage `json:"data"`
 		Errors []struct {
+			Type    string `json:"type"`
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(data, &envelope); err != nil {
 		return fmt.Errorf("graphql: %w", err)
 	}
-	if len(envelope.Errors) > 0 {
+	fatal := false
+	for _, m := range envelope.Errors {
+		if !slices.Contains(tolerate, m.Type) {
+			fatal = true
+		}
+	}
+	if fatal {
 		e := &Error{}
 		for _, m := range envelope.Errors {
 			e.Messages = append(e.Messages, truncate(m.Message, 200))

@@ -228,16 +228,26 @@ func TestReread(t *testing.T) {
 
 // rereadSource is a board that a reread changes.
 type rereadSource struct {
+	mu       sync.Mutex
 	raw      Raw
 	reread   Reread
 	counters Raw
 	asked    [][]Target
+	fail     error
+	fetches  int
 }
 
-func (s *rereadSource) Fetch(context.Context, time.Time) (Raw, error) { return s.raw, nil }
+func (s *rereadSource) Fetch(context.Context, time.Time) (Raw, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fetches++
+	return s.raw, nil
+}
 func (s *rereadSource) Reread(_ context.Context, t []Target) (Reread, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.asked = append(s.asked, t)
-	return s.reread, nil
+	return s.reread, s.fail
 }
 func (s *rereadSource) Counters(context.Context, time.Time) (Raw, error) { return s.counters, nil }
 
@@ -289,4 +299,23 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+// A reread that fails does not leave the change to the next reload (60 s on
+// prod, 5 min later): the board is reloaded at once.
+func TestSyncerReloadsWhenRereadFails(t *testing.T) {
+	src := &rereadSource{raw: Raw{Items: []RawItem{item("A", "IA", "Todo")}}, fail: io.ErrUnexpectedEOF}
+	store := &Store{}
+	due := make(chan time.Time)
+	s := &Syncer{
+		Source: src, Store: store, Cfg: config.Default().Board, Interval: time.Hour, Timeout: time.Second,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Gather: 10 * time.Millisecond,
+		After: func(time.Duration) <-chan time.Time { return due },
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Run(ctx)
+	waitFor(t, func() bool { return store.Snapshot() != nil })
+	s.Poke(Poke{Targets: []Target{{ID: "IA", Issue: true}}})
+	waitFor(t, func() bool { src.mu.Lock(); defer src.mu.Unlock(); return src.fetches == 2 })
 }

@@ -187,6 +187,12 @@ type Querier interface {
 	Do(ctx context.Context, query string, vars map[string]any, out any) error
 }
 
+// tolerantQuerier also decodes answers whose errors are all of the given
+// types (github.GraphQL).
+type tolerantQuerier interface {
+	DoTolerant(ctx context.Context, query string, vars map[string]any, out any, tolerate ...string) error
+}
+
 // GitHubSource reads the board through GraphQL.
 type GitHubSource struct {
 	Q   Querier
@@ -445,7 +451,14 @@ func (s *GitHubSource) Reread(ctx context.Context, refs []Target) (Reread, error
 	}
 	var ans nodesAnswer
 	vars := map[string]any{"ids": ids, "status": s.Cfg.StatusField, "who": s.Cfg.AssigneeField}
-	if err := s.Q.Do(ctx, nodesQuery, vars, &ans); err != nil {
+	var err error
+	if tq, ok := s.Q.(tolerantQuerier); ok {
+		// A node deleted since the webhook is null with NOT_FOUND: gone.
+		err = tq.DoTolerant(ctx, nodesQuery, vars, &ans, "NOT_FOUND")
+	} else {
+		err = s.Q.Do(ctx, nodesQuery, vars, &ans)
+	}
+	if err != nil {
 		return out, err
 	}
 	out.Cost, out.Remaining = ans.RateLimit.Cost, ans.RateLimit.Remaining
