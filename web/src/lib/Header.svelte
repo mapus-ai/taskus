@@ -23,6 +23,17 @@
         <li><a href="/">Главная</a></li>
         <li><a href={base} aria-current="page">Производство</a></li>
         <li><a href="/plans#plans-features-title">Возможности</a></li>
+        <!-- «О проекте» и его страницы (слово владельца 20.12.2026): здесь,
+             как и на страницах Mapus, -- списком по наведению и фокусу. -->
+        <li class="site-bar-has-sub">
+          <a href="/about">О проекте<span class="site-bar-caret" aria-hidden="true"></span></a>
+          <ul class="site-bar-sub" aria-label="О проекте">
+            <li><a href="/about">О проекте</a></li>
+            <li><a href="/terms">Пользовательское соглашение</a></li>
+            <li><a href="/terms/paid-services-terms">Условия платных услуг</a></li>
+            <li><a href="/privacy">Конфиденциальность</a></li>
+          </ul>
+        </li>
       </ul>
     </nav>
   </div>
