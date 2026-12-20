@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flightMs, flightStyle, nearView, shiftMs } from "./motion";
+import { currentPace, flightMs, flightStyle, nearView, setPace, shiftMs } from "./motion";
 
 describe("flightMs", () => {
   it("grows with the distance between 350 and 900 ms", () => {
@@ -44,5 +44,15 @@ describe("nearView", () => {
     expect(nearView(box(5000), view)).toBe(false);
     expect(nearView(box(-1000), view)).toBe(false);
     expect(nearView(box(300, 2000), view)).toBe(false);
+  });
+});
+
+describe("setPace", () => {
+  it("never slows motion below its own pace", () => {
+    setPace(0.5);
+    expect(currentPace()).toBe(1);
+    setPace(3);
+    expect(currentPace()).toBe(3);
+    setPace(1);
   });
 });

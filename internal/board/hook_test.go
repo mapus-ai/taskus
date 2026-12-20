@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -125,7 +126,13 @@ func TestHookBodyLimits(t *testing.T) {
 	if rec := deliver(app, "issues", "d-big", sign(testSecret, big), big); rec.Code != http.StatusAccepted {
 		t.Fatalf("200 KB: %d", rec.Code)
 	}
-	huge := bytes.Repeat([]byte("x"), maxHookBody+1)
+	// Exactly 1 MB (a number, not the constant: the test holds the limit).
+	const mb = 1 << 20
+	edge := append(big[:len(big):len(big)], bytes.Repeat([]byte(" "), mb-len(big))...)
+	if rec := deliver(app, "issues", "d-edge", sign(testSecret, edge), edge); rec.Code != http.StatusAccepted {
+		t.Fatalf("1 MB: %d (%d bytes)", rec.Code, len(edge))
+	}
+	huge := bytes.Repeat([]byte("x"), mb+1)
 	if rec := deliver(app, "issues", "d-huge", sign(testSecret, huge), huge); rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over 1 MB: %d", rec.Code)
 	}
@@ -227,6 +234,44 @@ func TestReread(t *testing.T) {
 	}
 }
 
+// A step closed or moved changes its parent's «k из n», and no webhook names
+// the parent: the reread brings the parent's item along, from an item and
+// from an issue alike; a parent off this board is neither read nor gone.
+func TestRereadBringsTheParent(t *testing.T) {
+	ours := `"project":{"number":2,"owner":{"login":"mapus-ai"}}`
+	other := `"project":{"number":9,"owner":{"login":"mapus-ai"}}`
+	data := `{"rateLimit":{"cost":1,"remaining":4000},"nodes":[
+	  {"__typename":"ProjectV2Item","id":"PVTI_7","status":{"name":"Done"},"isArchived":false,` + ours + `,
+	   "up":{"parent":{"projectItems":{"nodes":[
+	     {"id":"PVTI_P","status":{"name":"In progress"},` + ours + `},
+	     {"id":"PVTI_Px","status":{"name":"Todo"},` + other + `}]}}}},
+	  {"__typename":"Issue","id":"I_8","projectItems":{"nodes":[{"id":"PVTI_8","status":{"name":"Done"},` + ours + `}]},
+	   "parent":{"projectItems":{"nodes":[{"id":"PVTI_Q","status":{"name":"Ready"},` + ours + `}]}}},
+	  {"__typename":"Issue","id":"I_9","projectItems":{"nodes":[{"id":"PVTI_9","status":{"name":"Todo"},` + ours + `}]},
+	   "parent":{"projectItems":{"nodes":[{"id":"PVTI_R","status":{"name":"Todo"},` + other + `}]}}},
+	  {"__typename":"ProjectV2Item","id":"PVTI_10","status":{"name":"Todo"},"isArchived":false,` + ours + `,"up":{}}
+	]}`
+	src := &GitHubSource{Q: fakeNodes{data}, Cfg: config.Default().Board}
+	rr, err := src.Reread(context.Background(), []Target{{ID: "PVTI_7"}, {ID: "I_8", Issue: true}, {ID: "I_9", Issue: true}, {ID: "PVTI_10"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, it := range rr.Items {
+		ids = append(ids, it.ID)
+	}
+	if !reflect.DeepEqual(ids, []string{"PVTI_7", "PVTI_P", "PVTI_8", "PVTI_Q", "PVTI_9", "PVTI_10"}) ||
+		rr.GoneItems != nil || rr.GoneIssues != nil {
+		t.Fatalf("reread %+v", rr)
+	}
+	// The parent keeps its place on the board, with its new fields.
+	raw := Raw{Items: []RawItem{item("P", "IP", "Todo"), item("A", "IA", "Todo")}}
+	raw.Items[0].ID = "PVTI_P"
+	if got := Patch(raw, rr); got.Items[0].ID != "PVTI_P" || got.Items[0].Status == nil || got.Items[0].Status.Name != "In progress" {
+		t.Fatalf("patched %+v", got.Items[0])
+	}
+}
+
 // rereadSource is a board that a reread changes.
 type rereadSource struct {
 	mu       sync.Mutex
@@ -319,4 +364,40 @@ func TestSyncerReloadsWhenRereadFails(t *testing.T) {
 	waitFor(t, func() bool { return store.Snapshot() != nil })
 	s.Poke(Poke{Targets: []Target{{ID: "IA", Issue: true}}})
 	waitFor(t, func() bool { src.mu.Lock(); defer src.mu.Unlock(); return src.fetches == 2 })
+}
+
+// nodes(ids:) takes up to 100 ids: up to 100 targets are one reread, more
+// (a mass move gathered in one second) reload the board instead.
+func TestSyncerRereadsUpTo100Targets(t *testing.T) {
+	src := &rereadSource{raw: Raw{Items: []RawItem{item("A", "IA", "Todo")}}, reread: Reread{Cost: 1}}
+	store := &Store{}
+	due := make(chan time.Time)
+	s := &Syncer{
+		Source: src, Store: store, Cfg: config.Default().Board, Interval: time.Hour, Timeout: time.Second,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Gather: 10 * time.Millisecond,
+		After: func(time.Duration) <-chan time.Time { return due },
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Run(ctx)
+	waitFor(t, func() bool { return store.Snapshot() != nil })
+	many := func(n int) []Target {
+		out := make([]Target, n)
+		for i := range out {
+			out[i] = Target{ID: fmt.Sprintf("I_%d", i), Issue: true}
+		}
+		return out
+	}
+	s.Poke(Poke{Targets: many(maxTargets)})
+	waitFor(t, func() bool { src.mu.Lock(); defer src.mu.Unlock(); return len(src.asked) == 1 })
+	if src.mu.Lock(); len(src.asked[0]) != maxTargets || src.fetches != 1 {
+		t.Fatalf("100 targets: asked %d, fetches %d", len(src.asked[0]), src.fetches)
+	}
+	src.mu.Unlock()
+	s.Poke(Poke{Targets: many(maxTargets + 1)})
+	waitFor(t, func() bool { src.mu.Lock(); defer src.mu.Unlock(); return src.fetches == 2 })
+	if src.mu.Lock(); len(src.asked) != 1 {
+		t.Fatalf("101 targets reread: %d", len(src.asked))
+	}
+	src.mu.Unlock()
 }
