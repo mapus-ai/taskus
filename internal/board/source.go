@@ -434,8 +434,8 @@ type Reread struct {
 	// Items are the items of this board as they are now, by item id.
 	Items []RawItem
 	// GoneItems are item ids no longer on this board (deleted, archived,
-	// moved to another project); GoneIssues are issues none of whose items
-	// is on this board any more (removed from it, or deleted).
+	// moved to another project); GoneIssues are issues read whole, none of
+	// whose items is on this board any more.
 	GoneItems  []string
 	GoneIssues []string
 	Cost       int
@@ -477,7 +477,9 @@ func (s *GitHubSource) Reread(ctx context.Context, refs []Target) (Reread, error
 		case !r.Issue:
 			out.Items = append(out.Items, n.RawItem)
 		case n == nil || n.Typename != "Issue" || n.ProjectItems == nil:
-			out.GoneIssues = append(out.GoneIssues, r.ID)
+			// Not readable is not gone: the token is narrowed to one
+			// repository, and an issue of another one (datus, taskus) is
+			// on the board all the same. The reload settles it.
 		default:
 			found := false
 			for _, it := range n.ProjectItems.Nodes {

@@ -221,7 +221,8 @@ func TestReread(t *testing.T) {
 	}
 	if !reflect.DeepEqual(ids, []string{"PVTI_1", "PVTI_4"}) ||
 		!reflect.DeepEqual(rr.GoneItems, []string{"PVTI_2", "PVTI_3"}) ||
-		!reflect.DeepEqual(rr.GoneIssues, []string{"I_5", "I_6"}) || rr.Cost != 1 {
+		// I_6 did not resolve: not readable is not gone.
+		!reflect.DeepEqual(rr.GoneIssues, []string{"I_5"}) || rr.Cost != 1 {
 		t.Fatalf("reread %+v", rr)
 	}
 }
