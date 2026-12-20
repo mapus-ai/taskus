@@ -5,7 +5,8 @@
   // is the current item, and its pages are a second row under the bar
   // (variant М1 of the plan, mapus todo/plans/3309-redesign.md) instead of
   // the drop-down the other pages have. No sign-in here: taskus has no users.
-  // The items -- menu.ts: no nested item repeats its top item's link.
+  // The items -- menu.ts: no drop-down item repeats its top item's link; the
+  // second row shows all the pages of the section.
   import { base } from "./base";
   import { aboutHref, aboutItems, productionItems } from "./menu";
   // The full logo of Mapus (static/images/logo-ink.png of mapus), a copy:
