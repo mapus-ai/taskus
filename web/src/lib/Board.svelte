@@ -3,9 +3,10 @@
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
-  import { lessMotion } from "./motion";
+  import { currentPace, lessMotion, setPace } from "./motion";
+  import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
-  import { latestLine, lineText, newCards, withoutPending } from "./typing";
+  import { latestLine, lineText, newCards, speedup, withoutPending } from "./typing";
   import type { LabelDef, Snapshot } from "./types";
 
   // Until the event stream (step 3) the page asks for the board on a period;
@@ -13,7 +14,15 @@
   const pollMs = 10_000;
   const url = "/workshop/api/board";
 
+  // `snapshot` is the board shown; `received` the newest from the server.
+  // They differ while the queue steps from one to the other.
   let snapshot = $state<Snapshot | null>(null);
+  let received: Snapshot | null = null;
+  let queue: Snapshot[] = [];
+  let playing = false;
+  // Grows whenever a new board replaces the queue: a step taken before that
+  // and still waiting for its scroll is dropped.
+  let generation = 0;
   let failed = $state(false);
   let now = $state(new Date());
   // New cards wait off the board while their line is typed (plan decision 15).
@@ -49,26 +58,67 @@
       top = list.top;
       bottom = list.top + 120;
     }
-    const dy = scrollDelta(top, bottom, innerHeight, 80);
+    let dy = scrollDelta(top, bottom, innerHeight, 80);
     let dx = 0;
     if (strip.scrollWidth > strip.clientWidth + 1) {
       const view = strip.getBoundingClientRect();
       const box = column.getBoundingClientRect();
       dx = scrollDelta(box.left - view.left, box.right - view.left, strip.clientWidth, 0);
     }
-    if ((dx === 0 && dy === 0) || !withinReach(dy, innerHeight)) return;
+    // Too far down to follow: the page stays, but on a narrow screen the strip
+    // still turns to the column the card goes to.
+    if (!withinReach(dy, innerHeight)) dy = 0;
+    if (dx === 0 && dy === 0) return;
     if (dx !== 0) strip.scrollBy({ left: dx, behavior: "smooth" });
     if (dy !== 0) scrollBy({ top: dy, behavior: "smooth" });
-    await new Promise((resolve) => setTimeout(resolve, settleMs));
+    await wait(settleMs / currentPace());
   }
 
-  async function show(next: Snapshot): Promise<void> {
-    await follow(next);
-    const fresh = typist ? newCards(snapshot, next) : [];
-    snapshot = next;
-    if (fresh.length === 0 || !typist) return;
-    pending = new Set([...pending, ...fresh.map((card) => card.id)]);
-    typist.enqueue(fresh.map((card) => ({ id: card.id, text: lineText(card) })));
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  // A hidden tab and less motion get the result at once.
+  const still = () => document.hidden || lessMotion();
+
+  function show(next: Snapshot): void {
+    const fresh = typist ? newCards(received, next) : [];
+    received = next;
+    if (fresh.length > 0 && typist) {
+      pending = new Set([...pending, ...fresh.map((card) => card.id)]);
+      typist.enqueue(fresh.map((card) => ({ id: card.id, text: lineText(card) })));
+    }
+    if (!snapshot || still()) {
+      queue = [];
+      snapshot = next;
+      return;
+    }
+    // From what is shown to the newest: the steps left of an older queue
+    // are replaced, not added to.
+    queue = steps(snapshot, next);
+    generation++;
+    if (!playing) void play();
+  }
+
+  async function play(): Promise<void> {
+    playing = true;
+    try {
+      while (queue.length > 0) {
+        if (still()) {
+          snapshot = queue.at(-1)!;
+          queue = [];
+          break;
+        }
+        const step = queue.shift()!;
+        const mine = generation;
+        setPace(speedup(queue.length + 1));
+        await follow(step);
+        if (mine !== generation) continue;
+        snapshot = step;
+        if (queue.length > 0) await wait(stepMs / currentPace());
+      }
+    } finally {
+      playing = false;
+      setPace(1);
+    }
   }
 
   // The typing line appears with the first board; it opens with the card
@@ -95,7 +145,7 @@
       if (resp.status === 503) return; // the service is still loading the board
       if (!resp.ok) throw new Error(`${resp.status}`);
       const next = (await resp.json()) as Snapshot;
-      if (isNewer(snapshot, next)) await show(next);
+      if (isNewer(received, next)) show(next);
       failed = false;
     } catch {
       failed = true;
