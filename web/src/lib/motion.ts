@@ -21,6 +21,24 @@ export function lessMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Nobody watches a hidden tab: its changes take their places at once, as
+// under less motion (plan, «скрытая вкладка — без анимации, сразу итог»).
+function instant(): boolean {
+  return lessMotion() || (typeof document !== "undefined" && document.hidden);
+}
+
+// The queue of many moves (queue.ts) plays faster as it grows: every
+// duration here is divided by the pace it sets (1 for a single change).
+let pace = 1;
+
+export function setPace(value: number): void {
+  pace = Math.max(1, value);
+}
+
+export function currentPace(): number {
+  return pace;
+}
+
 // Milliseconds of a flight over `distance` pixels: long flights take longer,
 // but none is a crawl.
 export function flightMs(distance: number): number {
@@ -47,8 +65,8 @@ export function nearView(
 // nothing; they take their places at once.
 export function shift(node: Element, rects: { from: DOMRect; to: DOMRect }): AnimationConfig {
   const view = { width: innerWidth, height: innerHeight };
-  if (lessMotion() || !(nearView(rects.from, view) || nearView(rects.to, view))) return { duration: 0 };
-  return flip(node, rects, { duration: shiftMs, easing: cubicOut });
+  if (instant() || !(nearView(rects.from, view) || nearView(rects.to, view))) return { duration: 0 };
+  return flip(node, rects, { duration: (d) => shiftMs(d) / pace, easing: cubicOut });
 }
 
 export const fadeInMs = 260;
@@ -67,21 +85,21 @@ type Deferred = () => TransitionConfig;
 type Pair = (node: Element, params: { key: string }) => Deferred;
 
 function arrive(from: Element, node: Element): TransitionConfig {
-  if (lessMotion()) return { duration: 0 };
+  if (instant()) return { duration: 0 };
   const a = from.getBoundingClientRect();
   const b = node.getBoundingClientRect();
   const dx = a.left - b.left;
   const dy = a.top - b.top;
   return {
-    duration: flightMs(Math.hypot(dx, dy)),
+    duration: flightMs(Math.hypot(dx, dy)) / pace,
     easing: cubicOut,
     css: (_t, u) => flightStyle(dx, dy, u),
   };
 }
 
 function fade(ms: number): TransitionConfig {
-  if (lessMotion()) return { duration: 0 };
-  return { duration: ms, easing: cubicOut, css: (t) => `opacity: ${t};` };
+  if (instant()) return { duration: 0 };
+  return { duration: ms / pace, easing: cubicOut, css: (t) => `opacity: ${t};` };
 }
 
 function pair(items: Map<string, Element>, counterparts: Map<string, Element>, intro: boolean): Pair {
