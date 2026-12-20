@@ -130,6 +130,7 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Board.PrivateLabels = []string{""} },
 		func(c *Config) { c.Stand, c.Board.PrivateLabels = "prod", nil },
 		func(c *Config) { c.Board.Columns = append(c.Board.Columns, Column{Status: "Todo", Title: "x"}) },
+		func(c *Config) { c.Board.Columns[1].Order = "oldest" },
 		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
 		func(c *Config) { c.Quality.Repo = "" },
 		func(c *Config) { c.Quality.ReportsDir = "" },

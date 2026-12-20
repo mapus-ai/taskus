@@ -51,13 +51,15 @@ type selectValue struct {
 type rawIssue struct {
 	Typename string `json:"__typename"`
 	// NodeID is the issue's GraphQL id: a webhook about the issue names it.
-	NodeID      string     `json:"id"`
-	Number      int        `json:"number"`
-	Title       string     `json:"title"`
-	State       string     `json:"state"`
-	StateReason string     `json:"stateReason"`
-	ClosedAt    *time.Time `json:"closedAt"`
-	Repository  struct {
+	NodeID      string `json:"id"`
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	StateReason string `json:"stateReason"`
+	// CreatedAt is when the issue was opened (a column may sort by it).
+	CreatedAt  *time.Time `json:"createdAt"`
+	ClosedAt   *time.Time `json:"closedAt"`
+	Repository struct {
 		NameWithOwner string `json:"nameWithOwner"`
 	} `json:"repository"`
 	SubIssuesSummary struct {
@@ -97,7 +99,7 @@ const itemFields = `        id createdAt
         content {
           __typename
           ... on Issue {
-            id number title state stateReason closedAt
+            id number title state stateReason createdAt closedAt
             repository { nameWithOwner }
             subIssuesSummary { total completed }
             parent { number repository { nameWithOwner } labels(first: 100) { pageInfo { hasNextPage } nodes { name } } }

@@ -126,7 +126,13 @@ type Quality struct {
 type Column struct {
 	Status string `yaml:"status"`
 	Title  string `yaml:"title"`
+	// Order of the cards: "" keeps the board's (POSITION); OrderNewest puts
+	// the issue created last on top.
+	Order string `yaml:"order"`
 }
+
+// OrderNewest sorts a column by the creation of the issue, newest first.
+const OrderNewest = "newest"
 
 // Label maps an issue label to a chip on the card.
 type Label struct {
@@ -169,7 +175,8 @@ func Default() Config {
 			DoneStatuses:  []string{"Done", "Archive"},
 			// The owner's words of 19.12.2026 (plan 3286, "Требования").
 			Columns: []Column{
-				{Status: "Todo", Title: "Бэклог"},
+				// New tasks on top: the owner's words of 20.12.2026.
+				{Status: "Todo", Title: "Бэклог", Order: OrderNewest},
 				{Status: "Ready", Title: "Проработаны"},
 				{Status: "Pickup", Title: "В очереди"},
 				{Status: "In progress", Title: "Выполняются"},
@@ -290,6 +297,9 @@ func (b Board) validate() []error {
 	for _, col := range b.Columns {
 		if col.Status == "" || col.Title == "" || seen[col.Status] {
 			errs = append(errs, fmt.Errorf("board: column %+v needs a unique status and a title", col))
+		}
+		if col.Order != "" && col.Order != OrderNewest {
+			errs = append(errs, fmt.Errorf("board: column %q: order %q is not %q or empty", col.Status, col.Order, OrderNewest))
 		}
 		seen[col.Status] = true
 	}
