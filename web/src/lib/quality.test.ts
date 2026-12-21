@@ -5,6 +5,7 @@ import {
   formatDecimal,
   formatDelta,
   nearest,
+  spacedLabels,
   niceRange,
   route,
   ticks,
@@ -74,5 +75,18 @@ describe("route", () => {
     expect(route("/production", "/production")).toBe("board");
     expect(route("/production/quality", "/production")).toBe("quality");
     expect(route("/production/quality/2026-12-18_14d", "/production")).toBe("board");
+  });
+});
+
+describe("spacedLabels", () => {
+  it("labels every point while they fit", () => {
+    expect(spacedLabels([0, 100, 200], 56)).toEqual([0, 1, 2]);
+  });
+  it("keeps the last and skips the crowded ones", () => {
+    // Weekly points far apart, then daily ones 20 px apart.
+    expect(spacedLabels([0, 300, 320, 340, 360, 380, 400], 56)).toEqual([0, 3, 6]);
+  });
+  it("is empty for no points", () => {
+    expect(spacedLabels([], 56)).toEqual([]);
   });
 });

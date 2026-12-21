@@ -158,6 +158,23 @@ export function versionRuns<T extends { version: string }>(points: T[]): T[][] {
   return runs;
 }
 
+// Axis labels that do not collide: from the last point back, a point gets a
+// label when it stands at least minGap px left of the last labelled one. The
+// points are on a time scale, so the daily ones crowd where the weekly ones
+// do not (mapus#3303): thinning by count would overlap them.
+export function spacedLabels(xs: number[], minGap: number): number[] {
+  const out: number[] = [];
+  let lastX = Infinity;
+  for (let i = xs.length - 1; i >= 0; i--) {
+    const x = xs[i] ?? 0;
+    if (lastX - x >= minGap) {
+      out.unshift(i);
+      lastX = x;
+    }
+  }
+  return out;
+}
+
 // The index of the point nearest to x among xs (sorted ascending).
 export function nearest(xs: number[], x: number): number {
   let best = 0;
