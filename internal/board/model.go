@@ -98,9 +98,10 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 	}
 
 	seen := make(map[string]bool, len(raw.Items))
-	// created[col][i] is when the issue of Cards[i] was opened, for the
-	// columns ordered by it.
-	created := make([][]time.Time, len(snap.Columns))
+	// at[col][i] is the sort time of Cards[i] for an ordered column: when the
+	// issue was opened (OrderNewest) or when the card entered the column
+	// (OrderEntered).
+	at := make([][]time.Time, len(snap.Columns))
 	for _, item := range raw.Items {
 		if item.Status == nil || item.Content == nil || item.Content.Typename != "Issue" {
 			continue // drafts and pull requests are not tasks
@@ -111,16 +112,37 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 		}
 		seen[item.ID] = true
 		snap.Columns[col].Cards = append(snap.Columns[col].Cards, buildCard(item, cfg, allowed, order))
-		created[col] = append(created[col], issueCreated(item))
+		at[col] = append(at[col], sortTime(item, cfg.Columns[col].Order))
 	}
 	for i := range snap.Columns {
-		if cfg.Columns[i].Order == config.OrderNewest {
-			newestFirst(snap.Columns[i].Cards, created[i])
+		if cfg.Columns[i].Order != "" {
+			newestFirst(snap.Columns[i].Cards, at[i])
 		}
 		snap.Columns[i].Count = len(snap.Columns[i].Cards)
 	}
 	snap.Counters = countDone(raw, now)
 	return snap
+}
+
+// sortTime is the time a column of that order sorts the card by.
+func sortTime(item RawItem, order string) time.Time {
+	if order == config.OrderEntered {
+		return entered(item)
+	}
+	return issueCreated(item)
+}
+
+// entered is when the card entered its column: when its status was last
+// set. A read without that time (a recording) falls back to when the item
+// was added to the board, then to when the issue was opened.
+func entered(item RawItem) time.Time {
+	if item.Status != nil && item.Status.UpdatedAt != nil {
+		return *item.Status.UpdatedAt
+	}
+	if item.CreatedAt != nil {
+		return *item.CreatedAt
+	}
+	return issueCreated(item)
 }
 
 // issueCreated is when the issue was opened; a read without that time falls

@@ -620,12 +620,12 @@ func TestCountersEvery(t *testing.T) {
 // Every column shows the issue opened last on top («Бэклог» — the owner's
 // words of 20.12.2026, all columns — 21.12.2026); a column configured without
 // an order keeps the board's (POSITION).
+// OrderNewest: by the creation of the issue (the default until 21.12.2026).
 func TestColumnsNewestFirst(t *testing.T) {
 	cfg := config.Default().Board
-	for _, col := range cfg.Columns {
-		if col.Order != config.OrderNewest {
-			t.Fatalf("column %q is not ordered by creation: %+v", col.Status, col)
-		}
+	cfg.Columns = slices.Clone(cfg.Columns)
+	for i := range cfg.Columns {
+		cfg.Columns[i].Order = config.OrderNewest
 	}
 	if !strings.Contains(itemFields, "stateReason createdAt closedAt") {
 		t.Fatal("itemFields must read when the issue was opened")
@@ -676,5 +676,52 @@ func TestColumnsNewestFirst(t *testing.T) {
 	cfg.Columns[1].Order = ""
 	if got, want := numbers(cards(Build(raw, cfg, now), "Ready")), []int{7, 8}; !slices.Equal(got, want) {
 		t.Fatalf("Проработаны without an order %v, want the board order %v", got, want)
+	}
+}
+
+// Every column by default: the card that entered the column last on top
+// (the owner, 21.12.2026), by when its status was last set.
+func TestColumnsLatestArrivalFirst(t *testing.T) {
+	cfg := config.Default().Board
+	for _, col := range cfg.Columns {
+		if col.Order != config.OrderEntered {
+			t.Fatalf("column %q is not ordered by arrival: %+v", col.Status, col)
+		}
+	}
+	if !strings.Contains(itemFields, "ProjectV2ItemFieldSingleSelectValue { name updatedAt }") {
+		t.Fatal("itemFields must read when the status was set")
+	}
+	at := func(days int) *time.Time {
+		v := now.AddDate(0, 0, days)
+		return &v
+	}
+	base := fixtureRaw(t).Items[0]
+	item := func(id string, number int, status string, opened, added, entered *time.Time) RawItem {
+		it := base
+		content := *base.Content
+		it.ID, it.Content, it.CreatedAt = id, &content, added
+		it.Content.Number, it.Content.CreatedAt = number, opened
+		it.Status = &selectValue{Name: status, UpdatedAt: entered}
+		return it
+	}
+	raw := Raw{Items: []RawItem{
+		// An old issue that moved in an hour ago is on top of a new one
+		// that came a day ago.
+		item("A", 1, "In progress", at(-60), at(-60), at(-1)),
+		item("B", 2, "In progress", at(-3), at(-3), at(-2)),
+		// Without the status time: when it was added to the board.
+		item("C", 3, "In progress", at(-90), at(-5), nil),
+		// Without both: when the issue was opened; without any: last.
+		item("D", 4, "In progress", at(-4), nil, nil),
+		item("E", 5, "In progress", nil, nil, nil),
+		// A tie keeps the board order.
+		item("F", 6, "In progress", at(-50), at(-50), at(-2)),
+	}}
+	got := []int{}
+	for _, c := range cards(Build(raw, cfg, now), "In progress") {
+		got = append(got, c.Number)
+	}
+	if want := []int{1, 2, 6, 4, 3, 5}; !slices.Equal(got, want) {
+		t.Fatalf("Выполняются %v, want %v", got, want)
 	}
 }

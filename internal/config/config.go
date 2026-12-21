@@ -127,12 +127,17 @@ type Column struct {
 	Status string `yaml:"status"`
 	Title  string `yaml:"title"`
 	// Order of the cards: "" keeps the board's (POSITION); OrderNewest puts
-	// the issue created last on top.
+	// the issue created last on top; OrderEntered the card that entered the
+	// column last.
 	Order string `yaml:"order"`
 }
 
 // OrderNewest sorts a column by the creation of the issue, newest first.
 const OrderNewest = "newest"
+
+// OrderEntered sorts a column by when the card entered it (the status was
+// last set), the latest arrival first.
+const OrderEntered = "entered"
 
 // Label maps an issue label to a chip on the card.
 type Label struct {
@@ -175,15 +180,15 @@ func Default() Config {
 			DoneStatuses:  []string{"Done", "Archive"},
 			// The owner's words of 19.12.2026 (plan 3286, "Требования").
 			Columns: []Column{
-				// New tasks on top: the owner's words of 20.12.2026.
-				// Every column newest first, by the creation of the issue (the
-				// owner: «Бэклог» 20.12.2026, all columns 21.12.2026).
-				{Status: "Todo", Title: "Бэклог", Order: OrderNewest},
-				{Status: "Ready", Title: "Проработаны", Order: OrderNewest},
-				{Status: "Pickup", Title: "В очереди", Order: OrderNewest},
-				{Status: "In progress", Title: "Выполняются", Order: OrderNewest},
-				{Status: "Ready to deploy", Title: "Готово к выкладке", Order: OrderNewest},
-				{Status: "Done", Title: "Недавно закрыто", Order: OrderNewest}, // the owner, 20.12.2026
+				// Every column the latest arrival first, by when the card entered
+				// it (the owner, 21.12.2026; before that, by the creation of the
+				// issue — OrderNewest).
+				{Status: "Todo", Title: "Бэклог", Order: OrderEntered},
+				{Status: "Ready", Title: "Проработаны", Order: OrderEntered},
+				{Status: "Pickup", Title: "В очереди", Order: OrderEntered},
+				{Status: "In progress", Title: "Выполняются", Order: OrderEntered},
+				{Status: "Ready to deploy", Title: "Готово к выкладке", Order: OrderEntered},
+				{Status: "Done", Title: "Недавно закрыто", Order: OrderEntered}, // the owner, 20.12.2026
 			},
 			Labels: []Label{
 				{Name: "bug", Title: "Баг", Color: "#c62828"},
@@ -300,8 +305,8 @@ func (b Board) validate() []error {
 		if col.Status == "" || col.Title == "" || seen[col.Status] {
 			errs = append(errs, fmt.Errorf("board: column %+v needs a unique status and a title", col))
 		}
-		if col.Order != "" && col.Order != OrderNewest {
-			errs = append(errs, fmt.Errorf("board: column %q: order %q is not %q or empty", col.Status, col.Order, OrderNewest))
+		if col.Order != "" && col.Order != OrderNewest && col.Order != OrderEntered {
+			errs = append(errs, fmt.Errorf("board: column %q: order %q is not %q, %q or empty", col.Status, col.Order, OrderNewest, OrderEntered))
 		}
 		seen[col.Status] = true
 	}
