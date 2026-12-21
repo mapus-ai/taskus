@@ -5,7 +5,11 @@
   import { plural } from "./plural";
   import type { Column, LabelDef } from "./types";
 
-  let { column, labels }: { column: Column; labels: Map<string, LabelDef> } = $props();
+  let {
+    column,
+    labels,
+    searching = false,
+  }: { column: Column; labels: Map<string, LabelDef>; searching?: boolean } = $props();
   const id = $derived(`col-${column.status.replace(/\W+/g, "-").toLowerCase()}`);
 </script>
 
@@ -26,7 +30,7 @@
     {/each}
   </ul>
   {#if column.cards.length === 0}
-    <p class="empty">Пусто</p>
+    <p class="empty">{searching ? "Не найдено" : "Пусто"}</p>
   {/if}
 </section>
 
