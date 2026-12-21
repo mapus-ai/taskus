@@ -134,6 +134,11 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Board.Labels = []Label{{Name: "bug", Title: "Баг", Color: "red"}} },
 		func(c *Config) { c.Quality.Repo = "" },
 		func(c *Config) { c.Quality.ReportsDir = "" },
+		func(c *Config) { c.Quality.PrometheusURL = "ftp://h:1" },
+		func(c *Config) { c.Quality.PrometheusURL = "host.docker.internal:9391" },
+		func(c *Config) { c.Quality.PrometheusURL = "http://u:p@h:1" },
+		func(c *Config) { c.Quality.PrometheusURL = "http://h:1/?query=up" },
+		func(c *Config) { c.Quality.PrometheusURL = "http://" },
 		func(c *Config) { c.Quality.SyncInterval = Duration{59 * time.Second} },
 	} {
 		c := Default()
@@ -216,5 +221,13 @@ func TestEmptyPrivateLabelsOffProd(t *testing.T) {
 	c.Stand = "prod"
 	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "private_labels") {
 		t.Fatalf("prod with no private labels: %v", err)
+	}
+}
+
+func TestPrometheusURL(t *testing.T) {
+	c := Default()
+	c.Quality.PrometheusURL = "http://host.docker.internal:9391"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

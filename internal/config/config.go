@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"reflect"
 	"strconv"
@@ -120,6 +121,11 @@ type Quality struct {
 	// SourceDir replaces GitHub with a local checkout of ReportsDir
 	// (development); HistoryFile is then a local path too.
 	SourceDir string `yaml:"source_dir"`
+	// PrometheusURL is the narrow nginx server in front of Prometheus of
+	// buddy (mapus#3303): only GET of query and query_range with a bare
+	// mapus_quality_* name, the password added by nginx. Empty — no daily
+	// series, the chart lives on the reports.
+	PrometheusURL string `yaml:"prometheus_url"`
 }
 
 // Column maps a board status to its title on the page.
@@ -320,6 +326,12 @@ func (q Quality) validate() []error {
 	}
 	if q.SyncInterval.Duration < time.Minute {
 		errs = append(errs, fmt.Errorf("quality: sync_interval %s is below 1m", q.SyncInterval))
+	}
+	if q.PrometheusURL != "" {
+		u, err := url.Parse(q.PrometheusURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
+			errs = append(errs, fmt.Errorf("quality: prometheus_url %q must be http(s)://host[:port] without a password or a query", q.PrometheusURL))
+		}
 	}
 	return errs
 }

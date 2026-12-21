@@ -23,6 +23,8 @@ type Snapshot struct {
 	// does not parse (contract broken). For health and logs only.
 	Reports int      `json:"-"`
 	Skipped []string `json:"-"`
+	// Daily counts the daily points read from Prometheus.
+	Daily int `json:"-"`
 }
 
 // Latest is the block of the newest report and the change against the
@@ -99,6 +101,10 @@ func Build(raw Raw, now time.Time) (Snapshot, []error) {
 			history = h
 		}
 	}
+	// The daily points go after index.csv (a newer calculation of the same
+	// window) and before the reports, which replace them.
+	history = append(history, raw.Daily...)
+	snap.Daily = len(raw.Daily)
 	days := 0
 	if snap.Latest != nil {
 		days = snap.Latest.Block.Days

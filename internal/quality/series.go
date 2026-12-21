@@ -22,6 +22,9 @@ type Point struct {
 	CIHigh  *int   `json:"ci_high,omitempty"`
 	// Scores are К1–К7 in order; nil where unknown.
 	Scores [Components]*float64 `json:"scores"`
+	// Daily marks a point of the daily series from Prometheus (mapus#3303);
+	// the others are the reports and the old index.csv.
+	Daily bool `json:"daily,omitempty"`
 }
 
 // historyColumns are the columns of index.csv the series needs.
@@ -102,7 +105,8 @@ func PointOf(b Block) (Point, bool) {
 }
 
 // Series merges the history with the report points. A report is the last
-// calculation of its window, so it replaces the history row of that window.
+// calculation of its window, so it replaces the history row (or the daily
+// point) of that window.
 // Only windows of the given length (days) go in: a chart of mixed lengths
 // would compare unlike things.
 func Series(history, reports []Point, days int) []Point {

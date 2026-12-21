@@ -87,6 +87,7 @@ func (s *Store) Health(h map[string]any) {
 	if s.snap != nil {
 		h["quality_reports"] = s.snap.Reports
 		h["quality_skipped"] = len(s.snap.Skipped)
+		h["quality_daily"] = s.snap.Daily
 	}
 	if !s.failedAt.IsZero() {
 		h["quality_failed"] = true
@@ -99,7 +100,9 @@ const firstRetry = time.Minute
 
 // Syncer reloads the reports every Interval.
 type Syncer struct {
-	Source   Source
+	Source Source
+	// Daily is the daily series from Prometheus; nil when not configured.
+	Daily    *Daily
 	Store    *Store
 	Interval time.Duration
 	Timeout  time.Duration
@@ -107,6 +110,10 @@ type Syncer struct {
 	Metrics  *Metrics
 	Now      func() time.Time
 	After    func(time.Duration) <-chan time.Time
+
+	// daily is the last good read of Daily: a failed read keeps it, so the
+	// chart does not lose its days while Prometheus restarts.
+	daily []Point
 }
 
 // Run loads at once and then every Interval until ctx ends.
@@ -144,6 +151,7 @@ func (s *Syncer) Once(ctx context.Context) error {
 		s.Logger.Warn("quality sync failed", "error", err)
 		return err
 	}
+	raw.Daily = s.readDaily(ctx, now)
 	snap, errs := Build(raw, now)
 	for _, e := range errs {
 		s.Logger.Warn("quality report skipped", "error", e)
@@ -155,8 +163,24 @@ func (s *Syncer) Once(ctx context.Context) error {
 	}
 	s.Metrics.synced(snap, now)
 	s.Logger.Info("quality synced", "reports", snap.Reports, "skipped", len(snap.Skipped),
-		"points", len(snap.Series), "quality_version", s.Store.Snapshot().Version)
+		"daily", snap.Daily, "points", len(snap.Series), "quality_version", s.Store.Snapshot().Version)
 	return nil
+}
+
+// readDaily reads the daily series; on failure the last good one stays.
+func (s *Syncer) readDaily(ctx context.Context, now time.Time) []Point {
+	if s.Daily == nil {
+		return nil
+	}
+	points, err := s.Daily.Fetch(ctx, now)
+	if err != nil {
+		s.Metrics.daily("error", len(s.daily))
+		s.Logger.Warn("quality daily series failed, keeping the last one", "error", err, "kept", len(s.daily))
+		return s.daily
+	}
+	s.daily = points
+	s.Metrics.daily("ok", len(points))
+	return points
 }
 
 // Metrics of the quality reload.
@@ -165,6 +189,9 @@ type Metrics struct {
 	lastOK  prometheus.Gauge
 	reports prometheus.Gauge
 	skipped prometheus.Gauge
+	// The daily series from Prometheus (mapus#3303).
+	dailyReads  *prometheus.CounterVec
+	dailyPoints prometheus.Gauge
 }
 
 // NewMetrics registers the quality metrics.
@@ -183,9 +210,22 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		skipped: prometheus.NewGauge(prometheus.GaugeOpts{
 			Namespace: ns, Name: "quality_reports_skipped", Help: "Reports whose index block does not parse.",
 		}),
+		dailyReads: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: ns, Name: "quality_daily_reads_total", Help: "Reads of the daily quality series from Prometheus by result.",
+		}, []string{"result"}),
+		dailyPoints: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: ns, Name: "quality_daily_points", Help: "Daily points served (the last good read).",
+		}),
 	}
-	reg.MustRegister(m.syncs, m.lastOK, m.reports, m.skipped)
+	reg.MustRegister(m.syncs, m.lastOK, m.reports, m.skipped, m.dailyReads, m.dailyPoints)
 	return m
+}
+
+func (m *Metrics) daily(r string, points int) {
+	if m != nil {
+		m.dailyReads.WithLabelValues(r).Inc()
+		m.dailyPoints.Set(float64(points))
+	}
 }
 
 func (m *Metrics) result(r string) {

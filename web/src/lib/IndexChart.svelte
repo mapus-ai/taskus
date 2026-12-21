@@ -147,7 +147,7 @@
           class={["dot", { old: p.version !== current, on: shown?.i === p.i }]}
           cx={x(p.i)}
           cy={y(p.index)}
-          r={shown?.i === p.i ? 5 : 4}
+          r={shown?.i === p.i ? 5 : p.daily ? 2.5 : 4}
         />
       {/each}
 

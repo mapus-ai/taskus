@@ -23,7 +23,7 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 | `internal/config` | YAML config, `TASKUS_<SECTION>__<KEY>` overrides, secret files |
 | `internal/server` | Echo app: page, assets, health, security headers, limits |
 | `internal/board` | the project board: GraphQL reads, counters, hidden cards, `/api/board` |
-| `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality` |
+| `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality`; the daily series from Prometheus of buddy (`prometheus.go`, mapus#3303) |
 | `internal/metrics` | Prometheus registry on a separate listener |
 | `internal/sitecss` | the address of the shared style sheet of mapus, numbered by its contents |
 | `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
@@ -146,3 +146,13 @@ t ≈ 61 × 18 + 12 × 8 ≈ 1190 (24 %), prod ≈ 49 × 18 + 12 × 8 ≈ 970 (1
 together ≈ 43 % — under the half kept free for everything else. Another
 100 cards add 3 points a reload. The quality reports are read through REST,
 not GraphQL.
+
+**Daily quality series.** Between the weekly reports the chart takes the
+daily index from Prometheus of buddy (`quality.prometheus_url`, mapus#3303).
+The container never sees Prometheus itself: it asks a narrow nginx server on
+the host (`host.docker.internal:9391`) that lets in only the subnet of the
+stand's network (pinned by `stand.sh`, `TASKUS_SUBNET`), only `GET` of
+`/api/v1/query` and `/api/v1/query_range`, only a bare `mapus_quality_*`
+name with `time`, `start`, `end`, `step`, and adds the Prometheus password
+itself. Six requests a reload. Prometheus not reachable — the last daily
+series stays, and without one the chart lives on the reports.

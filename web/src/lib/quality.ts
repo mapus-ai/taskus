@@ -50,6 +50,9 @@ export interface Point {
   ci_low?: number;
   ci_high?: number;
   scores: (number | null)[];
+  // A point of the daily series from Prometheus (mapus#3303); the others
+  // are the reports.
+  daily?: boolean;
 }
 
 export interface QualitySnapshot {
