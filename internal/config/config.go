@@ -176,12 +176,14 @@ func Default() Config {
 			// The owner's words of 19.12.2026 (plan 3286, "Требования").
 			Columns: []Column{
 				// New tasks on top: the owner's words of 20.12.2026.
+				// Every column newest first, by the creation of the issue (the
+				// owner: «Бэклог» 20.12.2026, all columns 21.12.2026).
 				{Status: "Todo", Title: "Бэклог", Order: OrderNewest},
-				{Status: "Ready", Title: "Проработаны"},
-				{Status: "Pickup", Title: "В очереди"},
-				{Status: "In progress", Title: "Выполняются"},
-				{Status: "Ready to deploy", Title: "Готово к выкладке"},
-				{Status: "Done", Title: "Недавно закрыто"}, // the owner, 20.12.2026
+				{Status: "Ready", Title: "Проработаны", Order: OrderNewest},
+				{Status: "Pickup", Title: "В очереди", Order: OrderNewest},
+				{Status: "In progress", Title: "Выполняются", Order: OrderNewest},
+				{Status: "Ready to deploy", Title: "Готово к выкладке", Order: OrderNewest},
+				{Status: "Done", Title: "Недавно закрыто", Order: OrderNewest}, // the owner, 20.12.2026
 			},
 			Labels: []Label{
 				{Name: "bug", Title: "Баг", Color: "#c62828"},

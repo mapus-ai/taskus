@@ -22,7 +22,6 @@ export interface Head {
   version: number;
   loaded_at: string;
   counters: Counters;
-  latest?: string;
 }
 
 // The columns after one change, or null when the change does not fit them
@@ -63,9 +62,7 @@ export function applyChange(columns: Column[], name: ChangeName, change: Change)
 
 // The next board: the head of the server over the columns played so far.
 export function withHead(base: Snapshot, columns: Column[], head: Head): Snapshot {
-  const next: Snapshot = { ...base, ...head, columns };
-  if (head.latest === undefined) delete next.latest;
-  return next;
+  return { ...base, ...head, columns };
 }
 
 // The wait before the page opens a refused stream again: 5 s after the first

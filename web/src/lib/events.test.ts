@@ -69,19 +69,15 @@ describe("withHead", () => {
     counters: { done: 1, day: 0, week: 0, month: 0 },
     columns: cols({ T: "a" }),
     labels: [{ name: "bug", title: "Баг", color: "#c62828" }],
-    latest: "a",
   };
-  it("takes version, time, counters and latest from the head, labels from the board", () => {
+  it("takes version, time and counters from the head, labels from the board", () => {
     const columns = cols({ T: "ab" });
     const next = withHead(base, columns, {
       version: 2,
       loaded_at: "2026-12-20T00:01:00Z",
       counters: { done: 2, day: 1, week: 1, month: 1 },
-      latest: "b",
     });
-    expect(next).toEqual({ ...base, version: 2, loaded_at: "2026-12-20T00:01:00Z", counters: { done: 2, day: 1, week: 1, month: 1 }, latest: "b", columns });
-    const none = withHead(base, columns, { version: 2, loaded_at: "x", counters: base.counters });
-    expect("latest" in none).toBe(false);
+    expect(next).toEqual({ ...base, version: 2, loaded_at: "2026-12-20T00:01:00Z", counters: { done: 2, day: 1, week: 1, month: 1 }, columns });
   });
 });
 

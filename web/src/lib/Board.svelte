@@ -8,7 +8,7 @@
   import { currentPace, lessMotion, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
-  import { latestLine, lineText, newCards, speedup, withoutPending } from "./typing";
+  import { catchUpMs, lineText, newCards, speedup, watching, withoutPending } from "./typing";
   import type { Column, LabelDef, Snapshot } from "./types";
 
   // Changes come by the stream /events (step 3). While it is down (an old
@@ -45,6 +45,12 @@
   // The columns of `received` with the changes of the batch played so far;
   // the head of the batch makes them the next board.
   let draft: Column[] | null = null;
+  // Until then the boards that come are a catch-up (typing.ts, watching):
+  // their new cards take their places without a line.
+  let quietUntil = 0;
+  const quiet = () => {
+    quietUntil = Date.now() + catchUpMs;
+  };
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
@@ -93,7 +99,7 @@
   const still = () => document.hidden || lessMotion();
 
   function show(next: Snapshot): void {
-    const fresh = typist ? newCards(received, next) : [];
+    const fresh = typist && watching(document.hidden, Date.now(), quietUntil) ? newCards(received, next) : [];
     received = next;
     if (fresh.length > 0 && typist) {
       pending = new Set([...pending, ...fresh.map((card) => card.id)]);
@@ -133,16 +139,6 @@
       setPace(1);
     }
   }
-
-  // The typing line appears with the first board; it opens with the card
-  // added last (the owner, 20.12.2026), so it is never blank on arrival.
-  let opened = false;
-  $effect(() => {
-    if (opened || !typist || !snapshot) return;
-    opened = true;
-    const line = latestLine(snapshot);
-    if (line) typist.seed(line);
-  });
 
   function typed(id: string): void {
     const rest = new Set(pending);
@@ -187,6 +183,9 @@
     };
     const open = () => {
       source = new EventSource(streamUrl);
+      // Opened or opened again: what comes first is the board or the changes
+      // missed meanwhile, not news.
+      source.addEventListener("open", quiet);
       source.addEventListener("snapshot", (e) => {
         heard();
         draft = null;
@@ -239,9 +238,17 @@
       if (document.visibilityState === "visible" && !alive()) void load();
     }, pollMs);
     const onVisible = () => {
-      if (document.visibilityState === "visible" && !alive()) void load();
+      if (document.visibilityState !== "visible") return;
+      quiet();
+      if (!alive()) void load();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // Back from the history (bfcache): the page shows what it had; what came
+    // meanwhile is a catch-up too.
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) quiet();
+    };
+    addEventListener("pageshow", onShow);
     // Our own smooth scroll fires no wheel, touch, key or pointer event.
     const touched = () => {
       touchedAt = Date.now();
@@ -252,6 +259,7 @@
       unlisten();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      removeEventListener("pageshow", onShow);
       for (const name of touches) removeEventListener(name, touched);
     };
   });

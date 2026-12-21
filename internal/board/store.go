@@ -31,8 +31,7 @@ func (s *Store) Set(snap Snapshot) (int, error) {
 		Counters Counters   `json:"counters"`
 		Columns  []Column   `json:"columns"`
 		Labels   []LabelDef `json:"labels"`
-		Latest   string     `json:"latest"`
-	}{snap.Counters, snap.Columns, snap.Labels, snap.Latest})
+	}{snap.Counters, snap.Columns, snap.Labels})
 	if err != nil {
 		return 0, err
 	}
