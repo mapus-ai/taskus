@@ -3,6 +3,8 @@
   import { base } from "./base";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
+  import { filterColumn, queryWords } from "./search";
+  import SearchField from "./SearchField.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
   import { currentPace, lessMotion, setPace } from "./motion";
@@ -54,13 +56,23 @@
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
-  const columns = $derived((snapshot?.columns ?? []).map((column) => withoutPending(column, pending)));
+  // The search filters what is shown, nothing else: the queue, the typing
+  // line and the following keep working on the whole board.
+  let query = $state("");
+  const words = $derived(queryWords(query));
+  const columns = $derived(
+    (snapshot?.columns ?? []).map((column) => filterColumn(withoutPending(column, pending), words)),
+  );
+  const found = $derived(columns.reduce((n, column) => n + column.cards.length, 0));
 
   // A card about to land out of sight: scroll the page (or the strip of
   // columns on a narrow screen) to the landing spot first, then let it fly.
   async function follow(next: Snapshot): Promise<void> {
     if (!snapshot || !strip || lessMotion() || document.hidden || Date.now() - touchedAt < idleMs) return;
-    const move = moves(snapshot, next).find((m) => !pending.has(m.id));
+    // A card the search hides is not followed.
+    const move = moves(snapshot, next).find(
+      (m) => !pending.has(m.id) && document.querySelector(`[data-card="${CSS.escape(m.id)}"]`) !== null,
+    );
     if (!move) return;
     const column = document.querySelector<HTMLElement>(`[data-status="${CSS.escape(move.to)}"]`);
     if (!column) return;
@@ -283,9 +295,10 @@
   </div>
   {#if snapshot}
     <TypingLine bind:this={typist} onsent={typed} />
+    <SearchField bind:value={query} {found} />
     <div class="columns" bind:this={strip}>
       {#each columns as column (column.status)}
-        <ColumnView {column} {labels} />
+        <ColumnView {column} {labels} searching={words.length > 0} />
       {/each}
     </div>
   {:else}
