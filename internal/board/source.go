@@ -46,6 +46,9 @@ type RawItem struct {
 
 type selectValue struct {
 	Name string `json:"name"`
+	// UpdatedAt is when the value was last set: for the status, when the
+	// card entered its column (read for the status only).
+	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
 type rawIssue struct {
@@ -94,7 +97,7 @@ const maxPages = 50
 // itemFields are what is read of a project item, in the full reload and
 // in the reread of single items after a webhook.
 const itemFields = `        id createdAt
-        status: fieldValueByName(name: $status) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+        status: fieldValueByName(name: $status) { ... on ProjectV2ItemFieldSingleSelectValue { name updatedAt } }
         who: fieldValueByName(name: $who) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
         content {
           __typename
