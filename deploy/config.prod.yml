@@ -36,3 +36,8 @@ board:
 quality:
   # REST, not GraphQL: a list and the new reports, a few calls an hour.
   sync_interval: 1h
+  # The daily series of the index from Prometheus of buddy, through the
+  # narrow nginx server on the host (mapus#3303): only GET of query and
+  # query_range with a bare mapus_quality_* name; nginx adds the password.
+  # Not reachable — the chart lives on the reports.
+  prometheus_url: http://host.docker.internal:9391

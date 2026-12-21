@@ -28,6 +28,10 @@ type Raw struct {
 	// History is index.csv at the last commit that has it; nil when there
 	// never was one.
 	History []byte
+	// Daily is the daily series from Prometheus (mapus#3303); empty when it
+	// is not configured or not reachable: the section then lives on the
+	// reports alone.
+	Daily []Point
 }
 
 // Source reads the reports and the history.

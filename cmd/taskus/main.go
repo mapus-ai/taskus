@@ -99,6 +99,10 @@ func run() int {
 			Logger:   logger.With("part", "quality"),
 			Metrics:  quality.NewMetrics(reg),
 		}
+		if u := cfg.Quality.PrometheusURL; u != "" {
+			// Its own client: Prometheus is on the host, not GitHub.
+			syncer.Daily = &quality.Daily{URL: u, HTTP: &http.Client{Timeout: 30 * time.Second}}
+		}
 		go syncer.Run(ctx)
 	}
 

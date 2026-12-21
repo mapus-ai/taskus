@@ -45,6 +45,15 @@ if [[ $TASKUS_STAND == prod ]]; then
 else
   MAPUS_CSS=${TASKUS_MAPUS_CSS:-/opt/sites/mapus.ai/t/static/css}
 fi
+# The subnet of the stand's network (mapus#3303): the nginx server in front of
+# Prometheus and its ufw rule allow exactly these (mapus nginx_buddy
+# defaults, nginx_buddy_taskus_subnets). They are the subnets docker gave the
+# stands before they were pinned, so pinning recreates the same network.
+if [[ $TASKUS_STAND == prod ]]; then
+  SUBNET=${TASKUS_SUBNET:-172.24.0.0/16}
+else
+  SUBNET=${TASKUS_SUBNET:-172.23.0.0/16}
+fi
 
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
@@ -153,7 +162,7 @@ compose() {
   shift
   local hook=
   [[ -f $STAND_DIR/secrets/webhook-secret ]] && hook=$STAND_DIR/secrets/webhook-secret
-  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets TASKUS_WEBHOOK_SECRET=$hook TASKUS_MAPUS_CSS=$MAPUS_CSS \
+  TASKUS_SHA=$sha TASKUS_SECRETS=$STAND_DIR/secrets TASKUS_WEBHOOK_SECRET=$hook TASKUS_MAPUS_CSS=$MAPUS_CSS TASKUS_SUBNET=$SUBNET \
     docker compose --project-directory "$STAND_DIR/releases/$sha" \
     -p "$COMPOSE_PROJECT_NAME" --env-file "$STAND_DIR/.env" "$@"
 }

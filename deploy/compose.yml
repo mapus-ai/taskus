@@ -28,6 +28,11 @@ services:
       # A directory, not the file: a deploy of mapus replaces the file. The
       # default is prod's: an older stand.sh does not set the variable.
       - ${TASKUS_MAPUS_CSS:-/opt/sites/mapus.ai/www/static/css}:/mapus/css:ro
+    # Prometheus of the host through the narrow nginx server (mapus#3303):
+    # host-gateway is docker0 of the host; nginx and ufw let in only the
+    # subnet of this stand's network below.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "/taskus", "-config", "/config/config.yml", "-healthcheck"]
       interval: 30s
@@ -39,3 +44,12 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+# The subnet of the stand's network is pinned (stand.sh, TASKUS_SUBNET): the
+# nginx server in front of Prometheus and its ufw rule allow exactly it
+# (mapus deploy/ansible/roles/nginx_buddy, mapus#3303).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${TASKUS_SUBNET:?run through stand.sh}
