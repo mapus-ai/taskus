@@ -274,7 +274,7 @@
         {#if failed}
           Нет связи с сервером, данные на {formatTime(snapshot.loaded_at)}
         {:else if stale}
-          Данные на {formatTime(snapshot.loaded_at)}: GitHub пока не отвечает
+          Данные на {formatTime(snapshot.loaded_at)}: источник не отвечает
         {:else}
           Обновлено в {formatTime(snapshot.loaded_at)}
         {/if}
