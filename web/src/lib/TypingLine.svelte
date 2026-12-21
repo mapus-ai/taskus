@@ -39,14 +39,6 @@
     if (!running) void run();
   }
 
-  // The page opens with the last typed line already above the caret; it is
-  // not announced (nothing happened while the reader watched).
-  export function seed(text: string): void {
-    if (running || queue.length > 0 || sent.length > 0) return;
-    lastKey++;
-    sent = [{ key: lastKey, text }];
-  }
-
   async function run(): Promise<void> {
     running = true;
     try {

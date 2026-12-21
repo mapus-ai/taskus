@@ -32,20 +32,21 @@ export function withoutPending(column: Column, waiting: ReadonlySet<string>): Co
   return { ...column, cards, count: column.count - (column.cards.length - cards.length) };
 }
 
+// Only what arrives while the page is watched is typed (the owner,
+// 21.12.2026): the line opens empty, and what happened while nobody watched —
+// a hidden tab, a page back from the history, a stream that dropped and
+// replays the missed changes — takes its place on the board at once, without
+// a line. After the page comes back into view or the stream (re)opens, the
+// boards of the first catchUpMs are that catch-up.
+export const catchUpMs = 3000;
+
+export function watching(hidden: boolean, now: number, quietUntil: number): boolean {
+  return !hidden && now >= quietUntil;
+}
+
 // What is typed for a card: «#N заголовок», or «#N Задача скрыта» for a card
 // the service hid (taskus:hidden). Cards labelled private or finance never
 // reach the page, so they are never typed.
-// The line the typing line opens with: the card added last, as if typed just
-// before the page was opened. A card no longer on the board gives none.
-export function latestLine(snapshot: Snapshot): string | null {
-  if (!snapshot.latest) return null;
-  for (const column of snapshot.columns) {
-    const card = column.cards.find((c) => c.id === snapshot.latest);
-    if (card) return lineText(card);
-  }
-  return null;
-}
-
 export function lineText(card: Card): string {
   const title = card.hidden || !card.title ? "Задача скрыта" : card.title.trim();
   return `${issueRef(card)} ${title}`;

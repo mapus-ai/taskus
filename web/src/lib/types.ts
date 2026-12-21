@@ -6,8 +6,6 @@ export interface Snapshot {
   counters: Counters;
   columns: Column[];
   labels: LabelDef[];
-  // The card added to the board last: the typing line opens with it.
-  latest?: string;
 }
 
 export interface Counters {

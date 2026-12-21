@@ -30,12 +30,11 @@ type Head struct {
 	Version  uint64    `json:"version"`
 	LoadedAt time.Time `json:"loaded_at"`
 	Counters Counters  `json:"counters"`
-	Latest   string    `json:"latest,omitempty"`
 }
 
 // HeadOf is the head of a snapshot.
 func HeadOf(s *Snapshot) Head {
-	return Head{Version: s.Version, LoadedAt: s.LoadedAt, Counters: s.Counters, Latest: s.Latest}
+	return Head{Version: s.Version, LoadedAt: s.LoadedAt, Counters: s.Counters}
 }
 
 // Diff is the changes from old to next:

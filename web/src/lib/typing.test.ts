@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Card, Snapshot } from "./types";
 import {
-  latestLine,
+  catchUpMs,
+  watching,
   lineText,
   mistypeOf,
   neighbours,
@@ -219,32 +220,15 @@ describe("speedup", () => {
   });
 });
 
-describe("latestLine", () => {
-  const snap = (latest?: string): Snapshot => ({
-    version: 1,
-    loaded_at: "2026-12-20T00:00:00Z",
-    counters: { done: 0, day: 0, week: 0, month: 0 },
-    labels: [],
-    latest,
-    columns: [
-      { status: "Todo", title: "Бэклог", count: 1, cards: [{ id: "a", number: 1, title: "Один", priority: "Medium" }] },
-      {
-        status: "Ready",
-        title: "Проработаны",
-        count: 2,
-        cards: [
-          { id: "b", number: 2, title: "Два", priority: "Medium" },
-          { id: "c", number: 3, hidden: true, priority: "High" },
-        ],
-      },
-    ],
+describe("watching", () => {
+  it("types only in a visible page past the catch-up", () => {
+    expect(watching(false, 10_000, 0)).toBe(true);
+    expect(watching(false, 10_000, 10_000)).toBe(true);
+    expect(watching(false, 10_000, 10_000 + catchUpMs)).toBe(false);
+    expect(watching(true, 10_000, 0)).toBe(false);
   });
-  it("is the line of the card added last, in any column", () => {
-    expect(latestLine(snap("b"))).toBe("#2 Два");
-    expect(latestLine(snap("c"))).toBe("#3 Задача скрыта");
-  });
-  it("is none without a latest card or when it left the board", () => {
-    expect(latestLine(snap())).toBeNull();
-    expect(latestLine(snap("gone"))).toBeNull();
+  it("gives the catch-up a few seconds, not more", () => {
+    expect(catchUpMs).toBeGreaterThanOrEqual(1000);
+    expect(catchUpMs).toBeLessThanOrEqual(5000);
   });
 });
