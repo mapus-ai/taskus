@@ -3,7 +3,7 @@
   // 90 % interval as a wash, the last point named. A crosshair snaps to the
   // nearest window; arrows move it from the keyboard. The table below has
   // every value without hovering.
-  import { axisLabel, nearest, niceRange, parseDay, ticks, versionRuns, windowLabel } from "./quality";
+  import { axisLabel, nearest, niceRange, parseDay, spacedLabels, ticks, versionRuns, windowLabel } from "./quality";
   import type { Point } from "./quality";
 
   let { points, current }: { points: Point[]; current: string } = $props();
@@ -75,11 +75,8 @@
     return top.join("") + bottom.join("") + "Z";
   }
 
-  // Axis labels: every window while they fit, else every k-th one.
-  const labelEvery = $derived(Math.max(1, Math.ceil((points.length * 56) / plotW)));
-  const xLabels = $derived(
-    indexed.filter((p) => (points.length - 1 - p.i) % labelEvery === 0),
-  );
+  // Axis labels: the last window always, the others where they fit.
+  const xLabels = $derived(spacedLabels(indexed.map((p) => x(p.i)), 56).map((i) => indexed[i]!));
 
   let active = $state<number | null>(null);
   const shown = $derived(active === null ? null : indexed[active]);
@@ -142,12 +139,14 @@
         <line class="cross" x1={x(shown.i)} x2={x(shown.i)} y1={pad.top} y2={pad.top + plotH} />
       {/if}
 
+      <!-- A dot per report; the daily points are the line between them
+           (mapus#3303), a dot only under the pointer. -->
       {#each indexed as p (p.i)}
         <circle
           class={["dot", { old: p.version !== current, on: shown?.i === p.i }]}
           cx={x(p.i)}
           cy={y(p.index)}
-          r={shown?.i === p.i ? 5 : p.daily ? 2.5 : 4}
+          r={shown?.i === p.i ? 5 : p.daily ? 0 : 4}
         />
       {/each}
 
