@@ -145,7 +145,7 @@ func TestDailyRequestsPassTheNginxFilter(t *testing.T) {
 		if q.Get("end") != fmt.Sprint(noon("2026-12-19")) || q.Get("step") != "86400" {
 			t.Errorf("range %v", q)
 		}
-		fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[]}}`)
+		_, _ = fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[]}}`)
 	}))
 	defer srv.Close()
 	d := &Daily{URL: srv.URL, HTTP: srv.Client()}
@@ -167,13 +167,13 @@ func TestDailyRequestsPassTheNginxFilter(t *testing.T) {
 func TestDailyErrors(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"status": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) },
-		"error":  func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"status":"error","error":"bad"}`) },
+		"error":  func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `{"status":"error","error":"bad"}`) },
 		"vector": func(w http.ResponseWriter, _ *http.Request) {
-			fmt.Fprint(w, `{"status":"success","data":{"resultType":"vector","result":[]}}`)
+			_, _ = fmt.Fprint(w, `{"status":"success","data":{"resultType":"vector","result":[]}}`)
 		},
-		"json": func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{`) },
+		"json": func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `{`) },
 		"value": func(w http.ResponseWriter, _ *http.Request) {
-			fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{},"values":[[1,"x"]]}]}}`)
+			_, _ = fmt.Fprint(w, `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{},"values":[[1,"x"]]}]}}`)
 		},
 	} {
 		srv := httptest.NewServer(h)

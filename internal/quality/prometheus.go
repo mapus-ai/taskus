@@ -192,7 +192,7 @@ func (d *Daily) queryRange(ctx context.Context, metric string, start, end time.T
 	if err != nil {
 		return nil, fmt.Errorf("prometheus %s: %w", metric, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDailyBody+1))
 	if err != nil {
 		return nil, fmt.Errorf("prometheus %s: %w", metric, err)
