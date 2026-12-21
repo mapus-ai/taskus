@@ -241,3 +241,30 @@ func TestComponentIndex(t *testing.T) {
 		}
 	}
 }
+
+// A window of no days, of more than a year, or not a number is not a
+// window: the sample is skipped, the rest of the series stays.
+func TestDailySkipsBrokenWindows(t *testing.T) {
+	f := dailyFixture()
+	v3 := map[string]string{"version": "v3"}
+	f.series[metricWindow] = []map[string]any{matrix(v3, map[string]float64{
+		"2026-12-16": 0, "2026-12-17": 367, "2026-12-18": 14, "2026-12-19": 366,
+	})}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	points, err := (&Daily{URL: srv.URL, HTTP: srv.Client(), Days: 30}).Fetch(context.Background(),
+		time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range points {
+		got = append(got, p.From+".."+p.To)
+	}
+	// 16th: 0 days, 17th: 367 — skipped; 18th: 14; 19th (the run of the
+	// 18th) with 366 — the longest window still taken.
+	want := []string{"2025-12-17..2026-12-18", "2026-12-04..2026-12-18"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("windows %q, want %q", got, want)
+	}
+}
