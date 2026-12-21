@@ -3,7 +3,7 @@
   import { base } from "./base";
   import ColumnView from "./ColumnView.svelte";
   import Counters from "./Counters.svelte";
-  import { filterColumn, queryWords } from "./search";
+  import { addressDelayMs, filterColumn, queryWords, readQuery, withQuery } from "./search";
   import SearchField from "./SearchField.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
   import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
@@ -58,7 +58,7 @@
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
   // The search filters what is shown, nothing else: the queue, the typing
   // line and the following keep working on the whole board.
-  let query = $state("");
+  let query = $state(readQuery(location.search));
   const words = $derived(queryWords(query));
   const columns = $derived(
     (snapshot?.columns ?? []).map((column) => filterColumn(withoutPending(column, pending), words)),
@@ -242,6 +242,15 @@
       source?.close();
     };
   }
+
+  // The address follows the query (search.ts, withQuery).
+  $effect(() => {
+    const next = withQuery(location.href, query);
+    const timer = setTimeout(() => {
+      if (next !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", next);
+    }, addressDelayMs);
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     void load();

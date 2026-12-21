@@ -118,8 +118,14 @@ func New(opts Options) *echo.Echo {
 	page := newPage(opts.Static, opts.Logger)
 	page.siteCSS = opts.SiteCSS
 	e.Match(ReadMethods, base, page.index)
+	// The query goes along: a shared link of the board carries its search
+	// (?q=, mapus#3286). Only the path is fixed here, so no other host.
 	e.Match(ReadMethods, base+"/", func(c echo.Context) error {
-		return c.Redirect(http.StatusMovedPermanently, base)
+		to := base
+		if q := c.Request().URL.RawQuery; q != "" {
+			to += "?" + q
+		}
+		return c.Redirect(http.StatusMovedPermanently, to)
 	})
 	g := e.Group(base)
 	g.Match(ReadMethods, "/healthz", func(c echo.Context) error {

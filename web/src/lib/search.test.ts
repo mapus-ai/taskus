@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardMatches, filterColumn, queryWords } from "./search";
+import { cardMatches, filterColumn, queryWords, readQuery, withQuery } from "./search";
 import type { Card, Column } from "./types";
 
 const card = (over: Partial<Card>): Card => ({ id: `c${over.number ?? 1}`, number: 1, priority: "Medium", ...over });
@@ -75,5 +75,27 @@ describe("filterColumn", () => {
 
   it("an empty query returns the column itself", () => {
     expect(filterColumn(column, [])).toBe(column);
+  });
+});
+
+describe("the query in the address", () => {
+  const page = "https://mapus.ai/production";
+
+  it("reads ?q=", () => {
+    expect(readQuery("?q=3246")).toBe("3246");
+    expect(readQuery("?q=%233237+%D0%BC%D0%B0%D1%80%D0%B8%D0%BD%D0%B0")).toBe("#3237 марина");
+    expect(readQuery("")).toBe("");
+  });
+
+  it("writes the query, trimmed, and reads it back", () => {
+    const at = withQuery(page, "  #3237 марина ");
+    expect(at.startsWith("/production?q=")).toBe(true);
+    expect(readQuery(at.slice(at.indexOf("?")))).toBe("#3237 марина");
+  });
+
+  it("drops an empty query and keeps other parameters and the hash", () => {
+    expect(withQuery(`${page}?q=3246`, "  ")).toBe("/production");
+    expect(withQuery(`${page}?utm=x&q=1#top`, "")).toBe("/production?utm=x#top");
+    expect(withQuery(`${page}?utm=x#top`, "datus")).toBe("/production?utm=x&q=datus#top");
   });
 });
