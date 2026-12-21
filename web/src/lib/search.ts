@@ -51,3 +51,22 @@ export function filterColumn(column: Column, words: string[]): Column {
   const cards = column.cards.filter((card) => cardMatches(card, words));
   return { ...column, cards, count: cards.length };
 }
+
+// The query lives in the address too (?q=3246), so a link opens the board
+// already filtered (the owner, 22.12.2026). The address follows the typing a
+// moment later, by replaceState: no history entry and no page view per key.
+export const queryParam = "q";
+export const addressDelayMs = 400;
+
+export function readQuery(search: string): string {
+  return new URLSearchParams(search).get(queryParam) ?? "";
+}
+
+// The path, query and hash of `href` with the query set, or dropped when empty.
+export function withQuery(href: string, query: string): string {
+  const url = new URL(href);
+  const text = query.trim();
+  if (text === "") url.searchParams.delete(queryParam);
+  else url.searchParams.set(queryParam, text);
+  return url.pathname + url.search + url.hash;
+}

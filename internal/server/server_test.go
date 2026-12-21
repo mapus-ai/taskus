@@ -72,6 +72,13 @@ func TestTrailingSlashRedirects(t *testing.T) {
 	}
 }
 
+func TestTrailingSlashKeepsQuery(t *testing.T) {
+	rec := get(t, newTestServer(t, built, false), "/production/?q=%233237+datus")
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/production?q=%233237+datus" {
+		t.Fatalf("got %d to %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
 func TestSecurityHeaders(t *testing.T) {
 	for _, path := range []string{"/production", "/production/healthz", "/production/nope"} {
 		rec := get(t, newTestServer(t, built, false), path)
