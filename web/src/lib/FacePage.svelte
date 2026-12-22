@@ -131,16 +131,17 @@
       <h2 id="what">Что значат черты</h2>
       <table>
         <thead>
-          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th></tr>
+          <tr><th scope="col" class="mark" aria-label="Оценка"></th><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th></tr>
         </thead>
         <tbody>
           {#each rows as row (row.key)}
             <tr>
+              <td class="mark">
+                <span class={["dot", row.level]} role="img" aria-label={row.hint || undefined} title={row.hint || undefined}></span>
+              </td>
               <td>{row.meaning}</td>
               <td>{row.label}</td>
-              <td class="num">
-                <span class={["dot", row.level]} role="img" aria-label={row.hint || undefined} title={row.hint || undefined}></span>{row.value}
-              </td>
+              <td class="num">{row.value}</td>
             </tr>
           {/each}
         </tbody>
@@ -273,19 +274,25 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  /* The level of a number: a small dot, its colour the level, the level and
+  /* The level of a number: a small dot at the start of the row, centred in
+     a column without a heading, its colour the level, the level and
      thresholds in its hint. Colour only where it means something (plan
      3309): «плохо» is --alert, the others muted to match it. */
+  th.mark,
+  td.mark {
+    width: 24px;
+    padding-right: 0;
+    text-align: center;
+  }
   .dot {
     display: inline-block;
     width: 8px;
     height: 8px;
-    margin-right: 8px;
     border-radius: 50%;
     vertical-align: 1px;
     cursor: help;
   }
-  /* No level yet: the dot keeps the place so the numbers stay in a column. */
+  /* No level yet: no dot, the column stays. */
   .dot:not(.ok, .warn, .crit) {
     visibility: hidden;
   }
