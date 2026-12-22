@@ -62,5 +62,6 @@ declare module "chernoff-faces" {
 
   export class MappingError extends Error {}
   export function checkMapping(mapping: Mapping): Mapping;
+  export function apply(mapping: Mapping, metrics: Record<string, number | string>): Record<string, number | string | null>;
   export const EFFECTS: Record<string, unknown>;
 }
