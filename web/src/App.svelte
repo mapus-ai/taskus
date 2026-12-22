@@ -8,7 +8,7 @@
   import { route } from "./lib/quality";
 
   const at = route(location.pathname);
-  const titles = { board: "Доска", quality: "Качество", face: "Лицо" } as const;
+  const titles = { board: "Задачи", quality: "Качество", face: "Лицо" } as const;
   document.title = `${titles[at]} — Производство Mapus`;
 </script>
 

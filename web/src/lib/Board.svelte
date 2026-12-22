@@ -278,7 +278,7 @@
       <FaceView bind:this={face} />
       <span class="caption">{caption}</span>
     </a>
-    <h1>Доска</h1>
+    <h1>Задачи</h1>
     {#if snapshot}
       <Counters counters={snapshot.counters} />
       <p class={["status", { warn: stale || failed }]} role="status">
@@ -313,7 +313,7 @@
     margin: 0 auto;
     padding: 0 var(--gutter);
   }
-  /* The face and the block «Доска» side by side: the face as wide as it is
+  /* The face and the block «Задачи» side by side: the face as wide as it is
      drawn, then the gap between blocks of the design (48 px, plan 3309
      «Отступы»); the head of the page starts 44 px down. */
   .intro {

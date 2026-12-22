@@ -1,4 +1,4 @@
-// The typing line under «Доска»: new tasks are typed there, a person's way,
+// The typing line under «Задачи»: new tasks are typed there, a person's way,
 // before their cards take a place in the columns (plan decision 15).
 //
 // The plan of keystrokes is a pure function of (text, random source), carried
