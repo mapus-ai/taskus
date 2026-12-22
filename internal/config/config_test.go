@@ -231,3 +231,20 @@ func TestPrometheusURL(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFaceLevelsChecked(t *testing.T) {
+	for name, body := range map[string]string{
+		"crit before warn": "face:\n  levels:\n    - {code: open_bugs, warn: 200, crit: 100}\n",
+		"lower is worse":   "face:\n  levels:\n    - {code: quality_index, warn: 55, crit: 65, lower_is_worse: true}\n",
+		"same code twice":  "face:\n  levels:\n    - {code: urgent, warn: 1, crit: 3}\n    - {code: urgent, warn: 1, crit: 3}\n",
+		"too often":        "face:\n  interval: 100ms\n",
+	} {
+		if _, err := Load(writeFile(t, "c.yml", body, 0o644)); err == nil || !strings.Contains(err.Error(), "face:") {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+	cfg, err := Load(writeFile(t, "c.yml", "face:\n  interval: 10s\n", 0o644))
+	if err != nil || cfg.Face.Interval.Duration != 10*time.Second || len(cfg.Face.Levels) == 0 {
+		t.Fatalf("face over defaults: %+v %v", cfg.Face, err)
+	}
+}

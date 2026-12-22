@@ -1,0 +1,80 @@
+// The face of the board (mapus#3416, steps Ш7 and Ш10): a Chernoff face
+// (github.com/juks/chernoff-faces) whose features follow the numbers of the
+// board and the quality reports. The server counts the state
+// (internal/face): the "status" event of /events and GET /api/status; the
+// "face.event" events are one-off news the face reacts to briefly.
+//
+// The style is the owner's choice of 22.12.2026: «Используй на сайте стиль
+// man line clean».
+
+import type { FaceEvent as ComponentEvent, FaceOptions, Mapping, MetricInput } from "chernoff-faces";
+
+export type Level = "ok" | "warn" | "crit";
+
+export interface Metric {
+  code: string;
+  label: string;
+  // null while its source has not loaded.
+  value: number | null;
+  level?: Level;
+  source: "board" | "quality";
+}
+
+export type FaceEvent = ComponentEvent;
+
+export interface Status {
+  version: number;
+  at: string;
+  metrics: Metric[];
+  events: FaceEvent[];
+}
+
+// What each number moves. Domains are set by the live numbers of 22.12.2026
+// (376 open tasks, 142 bugs, 13 important in progress, 17 in Pickup, 6
+// waiting for release, index 71): a usual day keeps the face calm, and it
+// changes visibly well before the levels of the config turn red.
+export const mapping: Mapping = {
+  mood: { metric: "quality_index", domain: [55, 85] },
+  tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
+  anger: { metric: "high_in_progress", domain: [10, 30] },
+  alarm: { metric: "urgent", domain: [0, 3] },
+  neglect: { metric: "ready_to_deploy", domain: [0, 30] },
+  hair_messy: { metric: "pickup", domain: [0, 60] },
+  acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
+  glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
+};
+
+// What each expression means on the page of the face, in words.
+export const meanings: Record<string, string> = {
+  mood: "настроение: ниже индекс — грустнее",
+  tiredness: "усталость: тяжёлые веки, мешки под глазами",
+  anger: "хмурится: брови сведены",
+  alarm: "тревога: брови вверх, рот открыт",
+  neglect: "запущенность: отрастают волосы и борода",
+  hair_messy: "растрёпанные волосы",
+  acne: "прыщи",
+  glasses: "очки: светлые при «внимании», тёмные при «плохо»",
+};
+
+export const caption = "тимлид Леонид";
+
+// The face's settings; `still` (less motion) makes changes instant.
+export function faceOptions(still: boolean, big = false): FaceOptions {
+  return {
+    style: "line",
+    variant: "clean",
+    look: { gender: "male", age: "adult", seed: 7 },
+    mapping,
+    tooltips: big,
+    transitionMs: still ? 0 : 900,
+    label: `Лицо Чернова: ${caption}. Черты лица показывают состояние доски и качества`,
+  };
+}
+
+// The metrics the face can use: a number not loaded yet moves nothing (it
+// would read as zero), so it is left out and the feature keeps its place.
+export function known(metrics: readonly Metric[]): MetricInput[] {
+  return metrics.filter((m) => m.value !== null).map((m) => ({ code: m.code, label: m.label, value: m.value as number, level: m.level }));
+}
+
+export const levelNames: Record<Level, string> = { ok: "норма", warn: "внимание", crit: "плохо" };

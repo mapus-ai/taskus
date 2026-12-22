@@ -74,6 +74,8 @@ describe("route", () => {
     // Vitest leaves BASE_URL at "/", so the base of the build is passed.
     expect(route("/production", "/production")).toBe("board");
     expect(route("/production/quality", "/production")).toBe("quality");
+    expect(route("/production/face", "/production")).toBe("face");
+    expect(route("/production/face/x", "/production")).toBe("board");
     expect(route("/production/quality/2026-12-18_14d", "/production")).toBe("board");
   });
 });

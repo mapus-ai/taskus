@@ -32,7 +32,7 @@ describe("menu", () => {
     ]);
     // The same sections seen from «О проекте» (the pages of mapus there).
     expect(dropdown(by("about"), "about")).toEqual([]);
-    expect(hrefs(dropdown(by("production"), "about"))).toEqual(["/elsewhere/quality"]);
+    expect(hrefs(dropdown(by("production"), "about"))).toEqual(["/elsewhere/quality", "/elsewhere/face"]);
   });
 
   it("holds for a section added later", () => {
@@ -54,6 +54,7 @@ describe("menu", () => {
     expect(secondRow(all, "production").map((p) => [p.key, p.href, p.label])).toEqual([
       ["board", "/elsewhere", "Доска"],
       ["quality", "/elsewhere/quality", "Качество"],
+      ["face", "/elsewhere/face", "Лицо"],
     ]);
     expect(secondRow(all, "about")[0]!.href).toBe("/about");
   });
@@ -79,7 +80,7 @@ describe("Header", () => {
     [...html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)))
       .matchAll(/<a href="([^"]*)"([^>]*)>([^<]*)/g)].map((m) => [m[1], m[3], (m[2] ?? "").includes("aria-current")]);
 
-  for (const section of ["board", "quality"] as const) {
+  for (const section of ["board", "quality", "face"] as const) {
     it(`renders the active «Производство» as a plain current link on the ${section} page`, () => {
       const { body } = render(Header, { props: { section } });
       // One drop-down, one caret: «О проекте»'s; none at «Производство».
@@ -96,6 +97,7 @@ describe("Header", () => {
       expect(links(body, 'class="site-subbar"', "</nav>")).toEqual([
         ["/production", "Доска", section === "board"],
         ["/production/quality", "Качество", section === "quality"],
+        ["/production/face", "Лицо", section === "face"],
       ]);
     });
   }

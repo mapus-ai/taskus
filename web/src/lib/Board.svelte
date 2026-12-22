@@ -5,6 +5,8 @@
   import Counters from "./Counters.svelte";
   import { addressDelayMs, filterColumn, queryWords, readQuery, withQuery } from "./search";
   import SearchField from "./SearchField.svelte";
+  import { caption, type FaceEvent, type Status } from "./face";
+  import FaceView from "./FaceView.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
   import { currentPace, lessMotion, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
@@ -18,6 +20,7 @@
   // changed.
   const pollMs = 10_000;
   const url = `${base}/api/board`;
+  const statusUrl = `${base}/api/status`;
   const streamUrl = `${base}/events`;
   // The stream is alive while something came within this time: a ping
   // every 25 s and a head after every reload.
@@ -34,6 +37,8 @@
   // New cards wait off the board while their line is typed (plan decision 15).
   let pending = $state(new Set<string>());
   let typist: ReturnType<typeof TypingLine> | undefined = $state();
+  let face: ReturnType<typeof FaceView> | undefined = $state();
+  let faceVersion = 0;
   let loading = false;
   // When the stream last said anything; 0 while it is not open.
   let heardAt = 0;
@@ -109,6 +114,34 @@
     pending = rest;
   }
 
+  // The face (face.ts): a newer state moves it; news during a catch-up (the
+  // stream opened again and replays what was missed) is not news.
+  function faceState(st: Status): void {
+    if (st.version === faceVersion && faceVersion !== 0) return;
+    faceVersion = st.version;
+    face?.update(st.metrics);
+  }
+
+  function faceNews(e: FaceEvent): void {
+    if (Date.now() < quietUntil) return;
+    face?.react(e);
+  }
+
+  // Without the stream the face asks for its state with the board.
+  let statusTag = "";
+  async function loadStatus(): Promise<void> {
+    try {
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (statusTag) headers["If-None-Match"] = statusTag;
+      const resp = await fetch(statusUrl, { cache: "no-cache", headers });
+      if (resp.status !== 200) return; // 304 unchanged, 503 still loading
+      statusTag = resp.headers.get("ETag") ?? "";
+      faceState((await resp.json()) as Status);
+    } catch {
+      // The board says what is wrong with the connection; the face keeps its last state.
+    }
+  }
+
   async function load(): Promise<void> {
     if (loading) return;
     loading = true;
@@ -119,6 +152,7 @@
       const next = (await resp.json()) as Snapshot;
       if (isNewer(received, next)) show(next);
       failed = false;
+      void loadStatus();
     } catch {
       failed = true;
     } finally {
@@ -174,6 +208,14 @@
         if (isNewer(received, next)) show(next);
       });
       source.addEventListener("ping", heard);
+      source.addEventListener("status", (e) => {
+        heard();
+        faceState(JSON.parse((e as MessageEvent<string>).data) as Status);
+      });
+      source.addEventListener("face.event", (e) => {
+        heard();
+        faceNews(JSON.parse((e as MessageEvent<string>).data) as FaceEvent);
+      });
       // EventSource comes back by itself after a drop; a refusal (429, 503,
       // a proxy without the route) closes it for good: try again a little
       // later, then less often (retryDelay), and poll meanwhile.
@@ -232,6 +274,10 @@
 
 <main class="wrap">
   <div class="intro">
+    <a class="face" href={`${base}/face`} aria-label={`Лицо доски: ${caption}. Что значат черты лица`}>
+      <FaceView bind:this={face} />
+      <span class="caption">{caption}</span>
+    </a>
     <h1>Доска</h1>
     {#if snapshot}
       <Counters counters={snapshot.counters} />
@@ -267,12 +313,39 @@
     margin: 0 auto;
     padding: 0 var(--gutter);
   }
+  /* The face takes the first of the six columns; the title, the counters
+     and the status line move one column right (#3422). */
   .intro {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: 40px;
+    row-gap: 12px;
     align-items: baseline;
-    gap: 12px 48px;
-    padding: 44px 0 16px;
+    padding: 32px 0 16px;
+  }
+  .intro > :global(*) {
+    grid-column: 2 / -1;
+  }
+  .intro > .face {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(100%, 132px);
+    color: var(--ink-3);
+    text-decoration: none;
+  }
+  .face:hover .caption,
+  .face:focus-visible .caption {
+    color: var(--ink);
+  }
+  .caption {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: center;
   }
   h1 {
     margin: 0;
@@ -282,7 +355,7 @@
     letter-spacing: -0.015em;
   }
   .status {
-    margin: 0 0 0 auto;
+    margin: 0;
     color: var(--ink-3);
     font-size: 13px;
   }
@@ -302,9 +375,16 @@
     .columns {
       gap: 28px;
     }
+    .intro {
+      column-gap: 28px;
+    }
   }
   /* Narrow screens: the columns scroll sideways, one snap per column. */
   @media (max-width: 1100px) {
+    .intro {
+      grid-template-columns: 96px minmax(0, 1fr);
+      column-gap: 24px;
+    }
     .columns {
       grid-template-columns: repeat(6, 260px);
       overflow-x: auto;
@@ -320,14 +400,12 @@
   }
   @media (max-width: 720px) {
     .intro {
-      padding: 28px 0 12px;
-      gap: 16px;
+      grid-template-columns: 72px minmax(0, 1fr);
+      padding: 20px 0 12px;
+      column-gap: 16px;
     }
     h1 {
       font-size: 28px;
-    }
-    .status {
-      margin-left: 0;
     }
     .columns {
       grid-template-columns: repeat(6, 84vw);

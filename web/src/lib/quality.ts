@@ -184,10 +184,11 @@ export function nearest(xs: number[], x: number): number {
   return best;
 }
 
-// The page under the base path: the board or the quality.
-export type Route = "board" | "quality";
+// The page under the base path: the board, the quality or the face.
+export type Route = "board" | "quality" | "face";
 
 export function route(pathname: string, base = basePath): Route {
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
-  return rest === "/quality" ? "quality" : "board";
+  if (rest === "/quality") return "quality";
+  return rest === "/face" ? "face" : "board";
 }

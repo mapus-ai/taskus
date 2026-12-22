@@ -24,6 +24,7 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 | `internal/server` | Echo app: page, assets, health, security headers, limits |
 | `internal/board` | the project board: GraphQL reads, counters, hidden cards, `/api/board` |
 | `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality`; the daily series from Prometheus of buddy (`prometheus.go`, mapus#3303) |
+| `internal/face` | the state of the Chernoff face of the board (mapus#3416): numbers of the board and quality with levels, events, `/api/status` |
 | `internal/metrics` | Prometheus registry on a separate listener |
 | `internal/sitecss` | the address of the shared style sheet of mapus, numbered by its contents |
 | `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
@@ -80,6 +81,39 @@ Defaults in `internal/config`, then the YAML file (`-config` or `TASKUS_CONFIG`)
 then environment `TASKUS_<SECTION>__<KEY>`. Unknown keys in the file are an
 error. Secrets are never config values: the config names a file, and the
 service refuses a secret file that anyone but its owner can read.
+
+## The face
+
+The board header and the page `/production/face` (menu «Лицо») draw a
+Chernoff face with [chernoff-faces](https://github.com/juks/chernoff-faces),
+style `line`, variant `clean`. `internal/face` counts its state every
+`face.interval` (5 s) from the stores in memory and sends it only when it
+changed:
+
+- the `status` event of `/production/events`, right after `snapshot` and on
+  every change; the same JSON at `GET /production/api/status` (ETag, 503 with
+  `Retry-After` before the first count);
+- `face.event` events: `task.done`, `bug.opened`, `urgent.opened`,
+  `quality.up`, `quality.down`, each with a valence from −1 to 1. They are
+  one-off: not repeated after a snapshot. The page answers them with a short
+  reaction; the component's damper drops frequent events, close repetitions
+  and a number swinging up and down (its README, «Reactions to events»).
+
+Hidden cards are not counted, private ones never reach the board: the state
+carries numbers only, no titles or card numbers (`face_test.go`).
+
+Levels (`ok`, `warn`, `crit`) come from `face.levels`; a list in the file
+replaces the defaults whole:
+
+```yaml
+face:
+  interval: 5s
+  levels:
+    - {code: quality_index, warn: 65, crit: 55, lower_is_worse: true}
+    - {code: open_bugs, warn: 180, crit: 250}
+```
+
+Which number moves which feature is `web/src/lib/face.ts`.
 
 ## Build and deploy
 
