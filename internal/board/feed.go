@@ -1,6 +1,7 @@
 package board
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -44,12 +45,16 @@ func (f *feed) push(name string, v any) error {
 	if err != nil {
 		return err
 	}
+	f.pushRaw(name, data)
+	return nil
+}
+
+func (f *feed) pushRaw(name string, data []byte) {
 	f.seq++
 	f.ring = append(f.ring, Event{ID: f.id(f.seq), Name: name, Data: data})
 	if len(f.ring) > feedSize {
 		f.ring = append(f.ring[:0:0], f.ring[len(f.ring)-feedSize:]...)
 	}
-	return nil
 }
 
 // after is the events following the id; ok is false when the id is not
@@ -104,7 +109,65 @@ func (s *Store) Open(lastID string) (*Stream, []Event) {
 		return st, events
 	}
 	st.last = s.feed.id(s.feed.seq)
-	return st, []Event{{ID: st.last, Name: "snapshot", Data: s.body}}
+	return st, s.snapshot(st.last)
+}
+
+// snapshot is what a page starts from: the board, then the latest state of
+// every part riding the stream. Called under the lock.
+func (s *Store) snapshot(id string) []Event {
+	events := []Event{{ID: id, Name: "snapshot", Data: s.body}}
+	for _, name := range s.sideNames {
+		events = append(events, Event{ID: id, Name: name, Data: s.side[name]})
+	}
+	return events
+}
+
+// SetSide keeps the latest state of another part of the service (the face)
+// that rides this stream, so a page keeps one connection: a page gets it
+// right after the snapshot, and every change as an event of that name. An
+// unchanged state sends nothing and returns false.
+func (s *Store) SetSide(name string, v any) (bool, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, had := s.side[name]
+	if had && bytes.Equal(old, data) {
+		return false, nil
+	}
+	if s.side == nil {
+		s.side = map[string][]byte{}
+	}
+	if !had {
+		s.sideNames = append(s.sideNames, name)
+	}
+	s.side[name] = data
+	// Before the first board there are no streams: the state waits for the
+	// first snapshot.
+	if s.feed != nil {
+		s.feed.pushRaw(name, data)
+		s.feed.wake()
+	}
+	return true, nil
+}
+
+// Push sends a one-off event (the face's "face.event") to the open streams.
+// It is not repeated after a snapshot; before the first board it is dropped.
+func (s *Store) Push(name string, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.feed == nil {
+		return nil
+	}
+	s.feed.pushRaw(name, data)
+	s.feed.wake()
+	return nil
 }
 
 // Wake fires when new events may be there.
@@ -119,7 +182,7 @@ func (st *Stream) Next() []Event {
 	events, ok := s.feed.after(st.last)
 	st.last = s.feed.id(s.feed.seq)
 	if !ok {
-		return []Event{{ID: st.last, Name: "snapshot", Data: s.body}}
+		return s.snapshot(st.last)
 	}
 	return events
 }

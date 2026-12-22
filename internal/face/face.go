@@ -1,0 +1,163 @@
+// Package face counts the state of the Chernoff face of the board
+// (mapus#3416, step Ш7): numbers from the board and the quality reports,
+// each with a level from the thresholds of the config. The page draws the
+// face with the chernoff-faces module; the state has its format
+// (schema/state.schema.json of juks/chernoff-faces).
+//
+// Only what the board already shows is counted: private cards never reach
+// the board, and hidden cards are skipped here, so the face tells nothing
+// about them, not even their number.
+package face
+
+import (
+	"slices"
+	"time"
+
+	"github.com/mapus-ai/taskus/internal/board"
+	"github.com/mapus-ai/taskus/internal/config"
+	"github.com/mapus-ai/taskus/internal/quality"
+)
+
+// Levels of a metric.
+const (
+	LevelOK   = "ok"
+	LevelWarn = "warn"
+	LevelCrit = "crit"
+)
+
+// Metric is one number of the state.
+type Metric struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+	// Value is null while its source has not loaded.
+	Value  *float64 `json:"value"`
+	Level  string   `json:"level,omitempty"`
+	Source string   `json:"source"`
+}
+
+// Event is something that just happened: the face may react to it briefly.
+// Valence is -1 bad … 1 good.
+type Event struct {
+	Kind    string    `json:"kind"`
+	Valence float64   `json:"valence"`
+	At      time.Time `json:"at"`
+	Label   string    `json:"label"`
+}
+
+// Status is the state served at <base>/api/status and as the "status" event
+// of <base>/events. Version grows with every change of the metrics; At is
+// the time of that change.
+type Status struct {
+	Version int       `json:"version"`
+	At      time.Time `json:"at"`
+	Metrics []Metric  `json:"metrics"`
+	Events  []Event   `json:"events"`
+}
+
+// recent is how many events the status keeps, newest last.
+const recent = 10
+
+// facts are the numbers events are told from.
+type facts struct {
+	done    int
+	bugs    int
+	urgent  int
+	quality *int
+}
+
+// count is the state of the board and the reports: the metrics and the facts.
+func count(b *board.Snapshot, q *quality.Snapshot, levels []config.Level, done []string) ([]Metric, facts) {
+	var open, bugs, urgent, high, pickup, waiting int
+	for _, col := range b.Columns {
+		if slices.Contains(done, col.Status) {
+			continue
+		}
+		for _, c := range col.Cards {
+			if c.Hidden {
+				continue
+			}
+			open++
+			if slices.Contains(c.Labels, "bug") {
+				bugs++
+			}
+			if c.Priority == "Urgent" {
+				urgent++
+			}
+			switch col.Status {
+			case "In progress":
+				if c.Priority == "High" || c.Priority == "Urgent" {
+					high++
+				}
+			case "Pickup":
+				pickup++
+			case "Ready to deploy":
+				waiting++
+			}
+		}
+	}
+	var index *int
+	if q != nil && q.Latest != nil {
+		index = q.Latest.Block.Index
+	}
+	num := func(n int) *float64 { v := float64(n); return &v }
+	var indexValue *float64
+	if index != nil {
+		indexValue = num(*index)
+	}
+	metrics := []Metric{
+		{Code: "quality_index", Label: "Индекс качества", Value: indexValue, Source: "quality"},
+		{Code: "open_tasks", Label: "Открытые задачи", Value: num(open), Source: "board"},
+		{Code: "open_bugs", Label: "Открытые баги", Value: num(bugs), Source: "board"},
+		{Code: "urgent", Label: "Срочные задачи", Value: num(urgent), Source: "board"},
+		{Code: "high_in_progress", Label: "Важные в работе", Value: num(high), Source: "board"},
+		{Code: "pickup", Label: "В очереди", Value: num(pickup), Source: "board"},
+		{Code: "ready_to_deploy", Label: "Ждут выкладки", Value: num(waiting), Source: "board"},
+		{Code: "done_day", Label: "Сделано за сутки", Value: num(b.Counters.Day), Source: "board"},
+		{Code: "done_week", Label: "Сделано за неделю", Value: num(b.Counters.Week), Source: "board"},
+	}
+	for i := range metrics {
+		metrics[i].Level = level(metrics[i], levels)
+	}
+	return metrics, facts{done: b.Counters.Done, bugs: bugs, urgent: urgent, quality: index}
+}
+
+// level is the level of a metric by its thresholds; none without them.
+func level(m Metric, levels []config.Level) string {
+	i := slices.IndexFunc(levels, func(l config.Level) bool { return l.Code == m.Code })
+	if i < 0 || m.Value == nil {
+		return ""
+	}
+	l, v := levels[i], *m.Value
+	if l.LowerIsWorse {
+		v, l.Warn, l.Crit = -v, -l.Warn, -l.Crit
+	}
+	switch {
+	case v >= l.Crit:
+		return LevelCrit
+	case v >= l.Warn:
+		return LevelWarn
+	}
+	return LevelOK
+}
+
+// told are the events between two counts.
+func told(was, now facts, at time.Time) []Event {
+	var out []Event
+	if now.done > was.done {
+		out = append(out, Event{Kind: "task.done", Valence: 0.6, At: at, Label: "Задача закрыта"})
+	}
+	if now.bugs > was.bugs {
+		out = append(out, Event{Kind: "bug.opened", Valence: -0.4, At: at, Label: "Новый баг"})
+	}
+	if now.urgent > was.urgent {
+		out = append(out, Event{Kind: "urgent.opened", Valence: -0.9, At: at, Label: "Срочная задача"})
+	}
+	if was.quality != nil && now.quality != nil && *now.quality != *was.quality {
+		e := Event{Kind: "quality.up", Valence: 0.7, At: at, Label: "Индекс качества вырос"}
+		if *now.quality < *was.quality {
+			e = Event{Kind: "quality.down", Valence: -0.7, At: at, Label: "Индекс качества упал"}
+		}
+		out = append(out, e)
+	}
+	return out
+}

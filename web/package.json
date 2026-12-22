@@ -16,5 +16,8 @@
     "typescript": "~6.0.3",
     "vite": "^8.4.4",
     "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "chernoff-faces": "github:juks/chernoff-faces#e1b2a4a718f94001dd98c8e3453f1a3b5815c162"
   }
 }

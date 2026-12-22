@@ -49,6 +49,7 @@ type Config struct {
 	GitHub  GitHub  `yaml:"github"`
 	Board   Board   `yaml:"board"`
 	Quality Quality `yaml:"quality"`
+	Face    Face    `yaml:"face"`
 }
 
 // GitHub is the access of the GitHub App (read only).
@@ -126,6 +127,25 @@ type Quality struct {
 	// mapus_quality_* name, the password added by nginx. Empty — no daily
 	// series, the chart lives on the reports.
 	PrometheusURL string `yaml:"prometheus_url"`
+}
+
+// Face is the Chernoff face of the board (mapus#3416, step Ш7): its state
+// is counted from the board and the quality reports and rides the stream of
+// the board.
+type Face struct {
+	// Interval is how often the state is counted again from the stores.
+	Interval Duration `yaml:"interval"`
+	// Levels are the thresholds of the metrics, by code.
+	Levels []Level `yaml:"levels"`
+}
+
+// Level gives a metric its level: warn from Warn on, crit from Crit on; with
+// LowerIsWorse the other way round. A metric without a Level has none.
+type Level struct {
+	Code         string  `yaml:"code"`
+	Warn         float64 `yaml:"warn"`
+	Crit         float64 `yaml:"crit"`
+	LowerIsWorse bool    `yaml:"lower_is_worse"`
 }
 
 // Column maps a board status to its title on the page.
@@ -211,6 +231,21 @@ func Default() Config {
 			HistoryFile:  "man/quality/index.csv",
 			SyncInterval: Duration{24 * time.Hour},
 		},
+		Face: Face{
+			Interval: Duration{5 * time.Second},
+			// Set against the board and the index of 22.12.2026 (open 376,
+			// bugs 142, high in progress 13, Pickup 17, waiting for release 6,
+			// index 71): such a day is ok.
+			Levels: []Level{
+				{Code: "quality_index", Warn: 65, Crit: 55, LowerIsWorse: true},
+				{Code: "open_tasks", Warn: 450, Crit: 600},
+				{Code: "open_bugs", Warn: 180, Crit: 250},
+				{Code: "urgent", Warn: 1, Crit: 3},
+				{Code: "high_in_progress", Warn: 20, Crit: 30},
+				{Code: "pickup", Warn: 30, Crit: 60},
+				{Code: "ready_to_deploy", Warn: 15, Crit: 30},
+			},
+		},
 	}
 }
 
@@ -256,6 +291,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.GitHub.validate()...)
 	errs = append(errs, c.Board.validate()...)
 	errs = append(errs, c.Quality.validate()...)
+	errs = append(errs, c.Face.validate()...)
 	if len(errs) > 0 {
 		return fmt.Errorf("config: %w", errors.Join(errs...))
 	}
@@ -336,6 +372,24 @@ func (q Quality) validate() []error {
 		u, err := url.Parse(q.PrometheusURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" {
 			errs = append(errs, fmt.Errorf("quality: prometheus_url %q must be http(s)://host[:port] without a password or a query", q.PrometheusURL))
+		}
+	}
+	return errs
+}
+
+func (f Face) validate() []error {
+	var errs []error
+	if f.Interval.Duration < time.Second {
+		errs = append(errs, fmt.Errorf("face: interval %s is below 1s", f.Interval))
+	}
+	seen := map[string]bool{}
+	for _, l := range f.Levels {
+		if l.Code == "" || seen[l.Code] {
+			errs = append(errs, fmt.Errorf("face: level %+v needs a unique code", l))
+		}
+		seen[l.Code] = true
+		if (l.LowerIsWorse && l.Crit > l.Warn) || (!l.LowerIsWorse && l.Crit < l.Warn) {
+			errs = append(errs, fmt.Errorf("face: level %q: crit %v must be past warn %v", l.Code, l.Crit, l.Warn))
 		}
 	}
 	return errs

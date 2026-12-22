@@ -20,6 +20,10 @@ type Store struct {
 	failedAt time.Time
 	// feed is the stream of changes to the pages (/events).
 	feed *feed
+	// side is the latest state of other parts of the service riding the
+	// stream (the face's "status"), by event name, in the order first set.
+	side      map[string][]byte
+	sideNames []string
 }
 
 // Set stores a fresh build. The version grows only when the content changed;

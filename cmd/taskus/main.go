@@ -22,6 +22,7 @@ import (
 
 	"github.com/mapus-ai/taskus/internal/board"
 	"github.com/mapus-ai/taskus/internal/config"
+	"github.com/mapus-ai/taskus/internal/face"
 	"github.com/mapus-ai/taskus/internal/github"
 	"github.com/mapus-ai/taskus/internal/metrics"
 	"github.com/mapus-ai/taskus/internal/quality"
@@ -106,6 +107,10 @@ func run() int {
 		go syncer.Run(ctx)
 	}
 
+	// The face of the board (mapus#3416): its state rides the board stream.
+	faces := &face.Service{Board: store, Quality: reports, Levels: cfg.Face.Levels, Done: cfg.Board.DoneStatuses, Logger: logger.With("part", "face")}
+	go faces.Run(ctx, cfg.Face.Interval.Duration)
+
 	sheet := sitecss.New(cfg.SiteCSSFile, logger)
 	app := server.New(server.Options{
 		BasePath: cfg.BasePath,
@@ -120,8 +125,8 @@ func run() int {
 			h["site_css"] = sheet.Href()
 			return h
 		},
-		Routes:  append(routes, quality.Routes(reports)),
-		Pages:   []string{"/quality"},
+		Routes:  append(routes, quality.Routes(reports), face.Routes(faces)),
+		Pages:   []string{"/quality", "/face"},
 		SiteCSS: sheet.Href,
 	})
 
