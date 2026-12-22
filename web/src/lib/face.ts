@@ -57,7 +57,7 @@ export const meanings: Record<string, string> = {
   neglect: "Запущенность: отрастают волосы и борода",
   hair_messy: "Растрёпанные волосы",
   acne: "Прыщи",
-  glasses: "Очки: светлые при «внимании», тёмные при «плохо»",
+  glasses: "Очки: светлые при «внимании», тёмные при «всё плохо»",
 };
 
 export const caption = "тимлид Леонид";
