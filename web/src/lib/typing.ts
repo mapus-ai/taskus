@@ -189,6 +189,11 @@ export function putWhole(waiting: number): number {
 // Typed lines kept above the live one; older are clipped by the window anyway.
 export const keepSent = 4;
 
+// The caret shows only around a line (the owner, 22.12.2026): it comes this
+// long before the first key and goes when the last key is down, so an idle
+// line is empty.
+export const caretLeadMs = 500;
+
 // Pauses around a line at normal speed: before it goes up, and before the next.
 export const holdMs = [700, 1200] as const;
 export const betweenMs = 2400;
