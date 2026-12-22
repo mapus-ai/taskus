@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { checkMapping } from "chernoff-faces";
+import { apply, checkMapping } from "chernoff-faces";
 import { describe, expect, it } from "vitest";
 
 import { faceOptions, known, mapping, meanings, tableRows, thresholds, type Metric } from "./face";
@@ -17,6 +17,13 @@ describe("face", () => {
       expect(served).toContain(rule.metric);
       expect(meanings[key]).toBeTruthy();
     }
+  });
+
+  it("does not smile at urgent tasks, however good the quality", () => {
+    const corners = [0, 1, 2, 3].map((urgent) => apply(checkMapping(mapping), { quality_index: 85, urgent }).mouth_curve as number);
+    expect(corners[0]).toBeGreaterThan(0.9);
+    expect(corners[1]).toBeLessThan(0.65);
+    expect(corners).toEqual([...corners].sort((a, b) => b - a));
   });
 
   it("reads glasses from the levels of the server", () => {
