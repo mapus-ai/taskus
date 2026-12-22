@@ -52,7 +52,7 @@ describe("menu", () => {
 
   it("shows all the pages of the active section in its second row", () => {
     expect(secondRow(all, "production").map((p) => [p.key, p.href, p.label])).toEqual([
-      ["board", "/elsewhere", "Доска"],
+      ["board", "/elsewhere", "Задачи"],
       ["quality", "/elsewhere/quality", "Качество"],
       ["face", "/elsewhere/face", "Лицо"],
     ]);
@@ -95,7 +95,7 @@ describe("Header", () => {
         "/privacy",
       ]);
       expect(links(body, 'class="site-subbar"', "</nav>")).toEqual([
-        ["/production", "Доска", section === "board"],
+        ["/production", "Задачи", section === "board"],
         ["/production/quality", "Качество", section === "quality"],
         ["/production/face", "Лицо", section === "face"],
       ]);

@@ -41,7 +41,7 @@ export function sections(base: string): Section[] {
       href: base,
       label: "Производство",
       pages: [
-        { key: "board", href: base, label: "Доска" },
+        { key: "board", href: base, label: "Задачи" },
         { key: "quality", href: `${base}/quality`, label: "Качество" },
         { key: "face", href: `${base}/face`, label: "Лицо" },
       ],

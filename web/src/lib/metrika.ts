@@ -8,7 +8,7 @@
 // browser is idle (at most 2 s later), so it does not compete with the page.
 // Calls made before that are queued (`ym.a`) and sent once `tag.js` arrives.
 //
-// Every page of the section is a full page load (links between «Доска» and
+// Every page of the section is a full page load (links between «Задачи» and
 // «Качество» are plain links, App.svelte), so `init` counts each view; a
 // separate `hit` would count it twice.
 
