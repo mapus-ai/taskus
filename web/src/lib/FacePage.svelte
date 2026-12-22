@@ -6,7 +6,7 @@
   import { formatTime } from "./board";
   import { base } from "./base";
   import { retryDelay } from "./events";
-  import { caption, levelNames, mapping, meanings, type FaceEvent, type Metric, type Status } from "./face";
+  import { caption, levelNames, mapping, meanings, thresholds, type FaceEvent, type Metric, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
 
   const pollMs = 30_000;
@@ -133,7 +133,7 @@
       <h2 id="what">Что значат черты</h2>
       <table>
         <thead>
-          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th><th scope="col">Оценка</th></tr>
+          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th><th scope="col">Оценка</th><th scope="col">Пороги</th></tr>
         </thead>
         <tbody>
           {#each rows as row (row.key)}
@@ -142,14 +142,15 @@
               <td>{row.metric?.label ?? row.code}</td>
               <td class="num">{number(row.metric)}</td>
               <td class={["level", row.metric?.level]}>{row.metric?.level ? levelNames[row.metric.level] : "—"}</td>
+              <td class="limits">{thresholds(row.metric) || "—"}</td>
             </tr>
           {/each}
         </tbody>
       </table>
       <p class="note">
-        Оценка сравнивает число с двумя порогами из настройки сервиса: «норма» — число в обычных пределах,
-        «внимание» — перешло первый порог, «плохо» — второй. Черта лица меняется плавно и раньше порога; очки
-        надеваются по оценке индекса качества.
+        Оценка сравнивает число с двумя порогами из настройки сервиса: «норма» — порог «внимание» не достигнут,
+        «внимание» — достигнут первый порог, «плохо» — второй. Для индекса качества хуже — ниже. Черта лица
+        меняется плавно и раньше порога; очки надеваются по оценке индекса качества.
       </p>
       {#if others.length > 0}
         <p class="note">
@@ -168,18 +169,19 @@
 
       <h2>Как это устроено</h2>
       <p>
-        Сервис пересчитывает числа доски и отчётов качества каждые несколько секунд и присылает новое состояние в
-        поток страницы; лицо переходит к нему плавно. Пороги «внимание» и «плохо» задаёт настройка сервиса, а лёгкую
-        перемену лицо показывает раньше порога. Скрытые и закрытые от публики задачи не считаются.
+        Каждая черта лица следует за своим числом. Чем выше индекс качества, тем веселее лицо, а чем больше
+        открытых задач, тем заметнее усталость. Срочные задачи пугают его, важные задачи в работе заставляют
+        хмуриться, длинная очередь растрёпывает волосы. Задачи, которые долго ждут выкладки, отращивают щетину,
+        открытые баги проступают прыщами. Когда индекс качества падает, лицо надевает очки: светлые — при
+        «внимании», тёмные — при «плохо».
       </p>
       <p>
-        На события — задача сделана, новый баг, срочная задача, индекс качества изменился — лицо отвечает коротким
-        выражением. Частые события копятся и показываются одним, близкие повторы и колебания числа вверх-вниз
-        отбрасываются.
+        Лицо меняется постепенно, вслед за числами, и лёгкая перемена видна задолго до порога. На заметные
+        события — закрытую задачу, новый баг, срочную задачу — оно отвечает коротким выражением и возвращается к
+        прежнему виду.
       </p>
       <p>
-        Лицо рисует открытый модуль <a href="https://github.com/juks/chernoff-faces">chernoff-faces</a>; наведите
-        указатель или фокус на черту лица, чтобы увидеть её число.
+        Лицо рисует открытый модуль <a href="https://github.com/juks/chernoff-faces">chernoff-faces</a>.
       </p>
     </section>
   </div>
@@ -209,6 +211,16 @@
   }
   h2:first-child {
     margin-top: 0;
+  }
+  /* Links in the text as in site.css of mapus: ink, a thin underline. */
+  a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
   }
   .lead {
     margin: 0;
@@ -261,9 +273,14 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .level {
+  .level,
+  .limits {
     color: var(--ink-3);
     white-space: nowrap;
+  }
+  .limits {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
   }
   .level.warn,
   .level.crit {

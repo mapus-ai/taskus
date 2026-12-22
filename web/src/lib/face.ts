@@ -18,6 +18,10 @@ export interface Metric {
   value: number | null;
   level?: Level;
   source: "board" | "quality";
+  // The thresholds of the level (config face.levels); none without a level.
+  warn?: number;
+  crit?: number;
+  lower_is_worse?: boolean;
 }
 
 export type FaceEvent = ComponentEvent;
@@ -58,14 +62,16 @@ export const meanings: Record<string, string> = {
 
 export const caption = "тимлид Леонид";
 
-// The face's settings; `still` (less motion) makes changes instant.
-export function faceOptions(still: boolean, big = false): FaceOptions {
+// The face's settings; `still` (less motion) makes changes instant. No hints
+// over the features: the page of the face has a table of them (the owner,
+// 22.12.2026).
+export function faceOptions(still: boolean): FaceOptions {
   return {
     style: "line",
     variant: "clean",
     look: { gender: "male", age: "adult", seed: 7 },
     mapping,
-    tooltips: big,
+    tooltips: false,
     transitionMs: still ? 0 : 900,
     label: `Лицо Чернова: ${caption}. Черты лица показывают состояние доски и качества`,
   };
@@ -78,3 +84,12 @@ export function known(metrics: readonly Metric[]): MetricInput[] {
 }
 
 export const levelNames: Record<Level, string> = { ok: "норма", warn: "внимание", crit: "плохо" };
+
+// Where «норма» ends, in words: the thresholds of «внимание» and «плохо»
+// (the server turns the level at the threshold itself). Empty without them.
+export function thresholds(m: Metric | undefined): string {
+  if (!m || m.warn === undefined || m.crit === undefined) return "";
+  const sign = m.lower_is_worse ? "≤" : "≥";
+  const n = (v: number) => v.toLocaleString("ru-RU");
+  return `внимание ${sign} ${n(m.warn)}, плохо ${sign} ${n(m.crit)}`;
+}

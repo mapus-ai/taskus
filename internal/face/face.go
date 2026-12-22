@@ -33,6 +33,12 @@ type Metric struct {
 	Value  *float64 `json:"value"`
 	Level  string   `json:"level,omitempty"`
 	Source string   `json:"source"`
+	// Warn and Crit are the thresholds of the level from the config, so the
+	// page can say where «норма» ends; none for a metric without a level.
+	Warn *float64 `json:"warn,omitempty"`
+	Crit *float64 `json:"crit,omitempty"`
+	// LowerIsWorse: the level turns at or below the thresholds.
+	LowerIsWorse bool `json:"lower_is_worse,omitempty"`
 }
 
 // Event is something that just happened: the face may react to it briefly.
@@ -117,6 +123,10 @@ func count(b *board.Snapshot, q *quality.Snapshot, levels []config.Level, done [
 	}
 	for i := range metrics {
 		metrics[i].Level = level(metrics[i], levels)
+		if j := slices.IndexFunc(levels, func(l config.Level) bool { return l.Code == metrics[i].Code }); j >= 0 {
+			l := levels[j]
+			metrics[i].Warn, metrics[i].Crit, metrics[i].LowerIsWorse = &l.Warn, &l.Crit, l.LowerIsWorse
+		}
 	}
 	return metrics, facts{done: b.Counters.Done, bugs: bugs, urgent: urgent, quality: index}
 }

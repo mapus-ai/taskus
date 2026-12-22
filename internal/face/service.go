@@ -108,8 +108,9 @@ func (s *Service) Once(now time.Time) error {
 
 func sameMetrics(a, b []Metric) bool {
 	return slices.EqualFunc(a, b, func(x, y Metric) bool {
-		same := (x.Value == nil) == (y.Value == nil) && (x.Value == nil || *x.Value == *y.Value)
-		return same && x.Code == y.Code && x.Level == y.Level && x.Label == y.Label && x.Source == y.Source
+		eq := func(a, b *float64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+		return eq(x.Value, y.Value) && eq(x.Warn, y.Warn) && eq(x.Crit, y.Crit) && x.LowerIsWorse == y.LowerIsWorse &&
+			x.Code == y.Code && x.Level == y.Level && x.Label == y.Label && x.Source == y.Source
 	})
 }
 

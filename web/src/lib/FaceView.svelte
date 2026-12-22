@@ -15,7 +15,7 @@
 
   $effect(() => {
     if (!host) return;
-    const f = new Face(faceOptions(lessMotion(), big)).mount(host);
+    const f = new Face(faceOptions(lessMotion())).mount(host);
     face = f;
     if (early) f.update(known(early));
     return () => {
