@@ -6,7 +6,7 @@
   import { formatTime } from "./board";
   import { base } from "./base";
   import { retryDelay } from "./events";
-  import { caption, levelNames, mapping, meanings, thresholds, type FaceEvent, type Metric, type Status } from "./face";
+  import { caption, mapping, tableRows, type FaceEvent, type Metric, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
 
   const pollMs = 30_000;
@@ -20,10 +20,7 @@
   // News that comes right after the stream opens is what was missed: not news.
   let quietUntil = 0;
 
-  const byCode = $derived(new Map<string, Metric>((status?.metrics ?? []).map((m) => [m.code, m])));
-  const rows = $derived(
-    Object.entries(mapping).map(([key, rule]) => ({ key, meaning: meanings[key] ?? key, metric: byCode.get(rule.metric), code: rule.metric })),
-  );
+  const rows = $derived(tableRows(status?.metrics ?? []));
   const news = $derived([...(status?.events ?? [])].reverse().slice(0, 5));
   const others = $derived((status?.metrics ?? []).filter((m) => !Object.values(mapping).some((r) => r.metric === m.code)));
 
@@ -113,9 +110,10 @@
     <h1>Лицо</h1>
     <p class="lead">
       <a href="https://ru.wikipedia.org/wiki/Лица_Чернова">Лицо Чернова</a> позволяет быстро оценить состояние
-      производственного процесса одним взглядом: каждая черта следует за своим числом.
-      Метод предложил статистик Герман Чернов в 1973 году — люди замечают перемену в лице быстрее, чем в столбце
-      цифр.
+      производственного процесса одним взглядом: каждая черта повторяет выбранную метрику состояния. Метод
+      предложил статистик Герман Чернов в 1973 году. Он заметил, что люди способны чутко воспринимать даже тонкую
+      перемену в лице окружающих. На уровне подсознания выражение знакомого лица способно передать намного больше
+      информации, чем сложный набор графиков.
     </p>
   </div>
 
@@ -133,25 +131,21 @@
       <h2 id="what">Что значат черты</h2>
       <table>
         <thead>
-          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th><th scope="col">Оценка</th><th scope="col">Пороги</th></tr>
+          <tr><th scope="col" class="mark" aria-label="Оценка"></th><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th></tr>
         </thead>
         <tbody>
           {#each rows as row (row.key)}
             <tr>
+              <td class="mark">
+                <span class={["dot", row.level]} role="img" aria-label={row.hint || undefined} title={row.hint || undefined}></span>
+              </td>
               <td>{row.meaning}</td>
-              <td>{row.metric?.label ?? row.code}</td>
-              <td class="num">{number(row.metric)}</td>
-              <td class={["level", row.metric?.level]}>{row.metric?.level ? levelNames[row.metric.level] : "—"}</td>
-              <td class="limits">{thresholds(row.metric) || "—"}</td>
+              <td>{row.label}</td>
+              <td class="num">{row.value}</td>
             </tr>
           {/each}
         </tbody>
       </table>
-      <p class="note">
-        Оценка сравнивает число с двумя порогами из настройки сервиса: «норма» — порог «внимание» не достигнут,
-        «внимание» — достигнут первый порог, «плохо» — второй. Для индекса качества хуже — ниже. Черта лица
-        меняется плавно и раньше порога; очки надеваются по оценке индекса качества.
-      </p>
       {#if others.length > 0}
         <p class="note">
           Ещё на доске: {#each others as m, i (m.code)}{i > 0 ? ", " : ""}{m.label.toLowerCase()} — {number(m)}{/each}.
@@ -169,19 +163,26 @@
 
       <h2>Как это устроено</h2>
       <p>
-        Каждая черта лица следует за своим числом. Чем выше индекс качества, тем веселее лицо, а чем больше
-        открытых задач, тем заметнее усталость. Срочные задачи пугают его, важные задачи в работе заставляют
-        хмуриться, длинная очередь растрёпывает волосы. Задачи, которые долго ждут выкладки, отращивают щетину,
-        открытые баги проступают прыщами. Когда индекс качества падает, лицо надевает очки: светлые — при
-        «внимании», тёмные — при «плохо».
+        Чем лучше обстоят дела, тем веселее и опрятней выглядит Леонид. Наоборот, чем больше нерешённых проблем и
+        открытых задач, тем более заметна его усталость. Леонид не любит внезапные «влёты», поэтому срочные задачи
+        пугают его, важные заставляют хмуриться. Просматривая длинный хвост MR, ожидающих ревью, он машинально
+        взъерошивает причёску.
       </p>
       <p>
-        Лицо меняется постепенно, вслед за числами, и лёгкая перемена видна задолго до порога. На заметные
-        события — закрытую задачу, новый баг, срочную задачу — оно отвечает коротким выражением и возвращается к
-        прежнему виду.
+        В долгих переговорах с админом Константином о сроках ближайшего релиза он забывает бриться. Из-за багов
+        руководитель разработки испытывает стресс, который неизменно приводит к высыпаниям на лице.
       </p>
       <p>
-        Лицо рисует открытый модуль <a href="https://github.com/juks/chernoff-faces">chernoff-faces</a>.
+        Если падает индекс качества, Леонид погружается в разбор системных журналов и надевает очки. Если выправить
+        ситуацию не удаётся, он старается раствориться и надевает тёмные.
+      </p>
+      <p>
+        Также Леонид реагирует на отдельные события в реальном времени. По сменяющемуся выражению лица можно легко
+        понять оценку, которую он им даёт.
+      </p>
+      <p>
+        Код модуля, с помощью которого реализована визуализация Леонида, доступен
+        <a href="https://github.com/juks/chernoff-faces">по ссылке</a>.
       </p>
     </section>
   </div>
@@ -273,18 +274,36 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .level,
-  .limits {
-    color: var(--ink-3);
-    white-space: nowrap;
+  /* The level of a number: a small dot at the start of the row, centred in
+     a column without a heading, its colour the level, the level and
+     thresholds in its hint. Colour only where it means something (plan
+     3309): «плохо» is --alert, the others muted to match it. */
+  th.mark,
+  td.mark {
+    width: 24px;
+    padding-right: 0;
+    text-align: center;
   }
-  .limits {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    vertical-align: 1px;
+    cursor: help;
   }
-  .level.warn,
-  .level.crit {
-    color: var(--alert);
+  /* No level yet: no dot, the column stays. */
+  .dot:not(.ok, .warn, .crit) {
+    visibility: hidden;
+  }
+  .dot.ok {
+    background: #7a9e84;
+  }
+  .dot.warn {
+    background: #c89b4f;
+  }
+  .dot.crit {
+    background: var(--alert);
   }
   .note {
     color: var(--ink-3);

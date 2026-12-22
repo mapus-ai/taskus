@@ -50,14 +50,14 @@ export const mapping: Mapping = {
 
 // What each expression means on the page of the face, in words.
 export const meanings: Record<string, string> = {
-  mood: "настроение: ниже индекс — грустнее",
-  tiredness: "усталость: тяжёлые веки, мешки под глазами",
-  anger: "хмурится: брови сведены",
-  alarm: "тревога: брови вверх, рот открыт",
-  neglect: "запущенность: отрастают волосы и борода",
-  hair_messy: "растрёпанные волосы",
-  acne: "прыщи",
-  glasses: "очки: светлые при «внимании», тёмные при «плохо»",
+  mood: "Настроение: ниже индекс — грустнее",
+  tiredness: "Усталость: тяжёлые веки, мешки под глазами",
+  anger: "Хмурится: брови сведены",
+  alarm: "Тревога: брови вверх, рот открыт",
+  neglect: "Запущенность: отрастают волосы и борода",
+  hair_messy: "Растрёпанные волосы",
+  acne: "Прыщи",
+  glasses: "Очки: светлые при «внимании», тёмные при «плохо»",
 };
 
 export const caption = "тимлид Леонид";
@@ -92,4 +92,35 @@ export function thresholds(m: Metric | undefined): string {
   const sign = m.lower_is_worse ? "≤" : "≥";
   const n = (v: number) => v.toLocaleString("ru-RU");
   return `внимание ${sign} ${n(m.warn)}, плохо ${sign} ${n(m.crit)}`;
+}
+
+// One row of the table on the page of the face: the feature in words, its
+// number, the value now, the level and the thresholds; "—" where there is none.
+export interface Row {
+  key: string;
+  meaning: string;
+  label: string;
+  value: string;
+  level: Level | undefined;
+  levelName: string;
+  limits: string;
+  // The hint over the level dot: the level and where it turns.
+  hint: string;
+}
+
+export function tableRows(metrics: readonly Metric[]): Row[] {
+  const byCode = new Map(metrics.map((m) => [m.code, m]));
+  return Object.entries(mapping).map(([key, rule]) => {
+    const m = byCode.get(rule.metric);
+    return {
+      key,
+      meaning: meanings[key] ?? key,
+      label: m?.label ?? rule.metric,
+      value: m?.value === null || m?.value === undefined ? "—" : String(m.value),
+      level: m?.level,
+      levelName: m?.level ? levelNames[m.level] : "—",
+      limits: thresholds(m) || "—",
+      hint: m?.level ? [levelNames[m.level], thresholds(m)].filter(Boolean).join(": ") : "",
+    };
+  });
 }

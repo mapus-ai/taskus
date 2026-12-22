@@ -2,7 +2,7 @@
 import { checkMapping } from "chernoff-faces";
 import { describe, expect, it } from "vitest";
 
-import { faceOptions, known, mapping, meanings, thresholds, type Metric } from "./face";
+import { faceOptions, known, mapping, meanings, tableRows, thresholds, type Metric } from "./face";
 
 // The codes internal/face sends (face.go, count).
 const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "done_day", "done_week"];
@@ -38,6 +38,21 @@ describe("face", () => {
     expect(thresholds(index)).toBe("внимание ≤ 65, плохо ≤ 55");
     expect(thresholds({ code: "done_day", label: "Сделано", value: 3, source: "board" })).toBe("");
     expect(thresholds(undefined)).toBe("");
+  });
+
+  it("builds the table: one row per feature, level and thresholds, dashes where none", () => {
+    const rows = tableRows([
+      { code: "open_bugs", label: "Открытые баги", value: 190, level: "warn", source: "board", warn: 180, crit: 250 },
+      { code: "quality_index", label: "Индекс качества", value: null, source: "quality", warn: 65, crit: 55, lower_is_worse: true },
+    ]);
+    expect(rows.map((r) => r.key)).toEqual(Object.keys(mapping));
+    const acne = rows.find((r) => r.key === "acne")!;
+    expect(acne).toMatchObject({ label: "Открытые баги", value: "190", level: "warn", levelName: "внимание", limits: "внимание ≥ 180, плохо ≥ 250" });
+    expect(acne.hint).toBe("внимание: внимание ≥ 180, плохо ≥ 250");
+    const mood = rows.find((r) => r.key === "mood")!;
+    expect(mood).toMatchObject({ value: "—", levelName: "—", limits: "внимание ≤ 65, плохо ≤ 55" });
+    const alarm = rows.find((r) => r.key === "alarm")!;
+    expect(alarm).toMatchObject({ label: "urgent", value: "—", levelName: "—", limits: "—", hint: "" });
   });
 
   it("is still under less motion", () => {
