@@ -6,7 +6,6 @@
   import { addressDelayMs, filterColumn, queryWords, readQuery, withQuery } from "./search";
   import SearchField from "./SearchField.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
-  import { idleMs, landingNeighbour, moves, scrollDelta, settleMs, withinReach } from "./follow";
   import { currentPace, lessMotion, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
@@ -30,17 +29,11 @@
   let received: Snapshot | null = null;
   let queue: Snapshot[] = [];
   let playing = false;
-  // Grows whenever a new board replaces the queue: a step taken before that
-  // and still waiting for its scroll is dropped.
-  let generation = 0;
   let failed = $state(false);
   let now = $state(new Date());
   // New cards wait off the board while their line is typed (plan decision 15).
   let pending = $state(new Set<string>());
   let typist: ReturnType<typeof TypingLine> | undefined = $state();
-  let strip: HTMLDivElement | undefined = $state();
-  // When the visitor last touched the page: the view follows only after idleMs.
-  let touchedAt = 0;
   let loading = false;
   // When the stream last said anything; 0 while it is not open.
   let heardAt = 0;
@@ -57,53 +50,13 @@
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
   // The search filters what is shown, nothing else: the queue, the typing
-  // line and the following keep working on the whole board.
+  // line and the flights keep working on the whole board.
   let query = $state(readQuery(location.search));
   const words = $derived(queryWords(query));
   const columns = $derived(
     (snapshot?.columns ?? []).map((column) => filterColumn(withoutPending(column, pending), words)),
   );
   const found = $derived(columns.reduce((n, column) => n + column.cards.length, 0));
-
-  // A card about to land out of sight: scroll the page (or the strip of
-  // columns on a narrow screen) to the landing spot first, then let it fly.
-  async function follow(next: Snapshot): Promise<void> {
-    if (!snapshot || !strip || lessMotion() || document.hidden || Date.now() - touchedAt < idleMs) return;
-    // A card the search hides is not followed.
-    const move = moves(snapshot, next).find(
-      (m) => !pending.has(m.id) && document.querySelector(`[data-card="${CSS.escape(m.id)}"]`) !== null,
-    );
-    if (!move) return;
-    const column = document.querySelector<HTMLElement>(`[data-status="${CSS.escape(move.to)}"]`);
-    if (!column) return;
-    const near = landingNeighbour(snapshot, next, move);
-    const neighbour = near && column.querySelector<HTMLElement>(`[data-card="${CSS.escape(near.id)}"]`);
-    let top: number;
-    let bottom: number;
-    if (neighbour) {
-      const box = neighbour.getBoundingClientRect();
-      top = near.above ? box.top : box.bottom;
-      bottom = top + box.height;
-    } else {
-      const list = (column.querySelector(".cards") ?? column).getBoundingClientRect();
-      top = list.top;
-      bottom = list.top + 120;
-    }
-    let dy = scrollDelta(top, bottom, innerHeight, 80);
-    let dx = 0;
-    if (strip.scrollWidth > strip.clientWidth + 1) {
-      const view = strip.getBoundingClientRect();
-      const box = column.getBoundingClientRect();
-      dx = scrollDelta(box.left - view.left, box.right - view.left, strip.clientWidth, 0);
-    }
-    // Too far down to follow: the page stays, but on a narrow screen the strip
-    // still turns to the column the card goes to.
-    if (!withinReach(dy, innerHeight)) dy = 0;
-    if (dx === 0 && dy === 0) return;
-    if (dx !== 0) strip.scrollBy({ left: dx, behavior: "smooth" });
-    if (dy !== 0) scrollBy({ top: dy, behavior: "smooth" });
-    await wait(settleMs / currentPace());
-  }
 
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -125,10 +78,11 @@
     // From what is shown to the newest: the steps left of an older queue
     // are replaced, not added to.
     queue = steps(snapshot, next);
-    generation++;
     if (!playing) void play();
   }
 
+  // The steps of the queue, one by one. The page never scrolls by itself: a
+  // card flies to its place wherever the visitor looks (the owner, 22.12.2026).
   async function play(): Promise<void> {
     playing = true;
     try {
@@ -139,10 +93,7 @@
           break;
         }
         const step = queue.shift()!;
-        const mine = generation;
         setPace(speedup(queue.length + 1));
-        await follow(step);
-        if (mine !== generation) continue;
         snapshot = step;
         if (queue.length > 0) await wait(stepMs / currentPace());
       }
@@ -270,18 +221,11 @@
       if (e.persisted) quiet();
     };
     addEventListener("pageshow", onShow);
-    // Our own smooth scroll fires no wheel, touch, key or pointer event.
-    const touched = () => {
-      touchedAt = Date.now();
-    };
-    const touches = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
-    for (const name of touches) addEventListener(name, touched, { passive: true });
     return () => {
       unlisten();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       removeEventListener("pageshow", onShow);
-      for (const name of touches) removeEventListener(name, touched);
     };
   });
 </script>
@@ -305,7 +249,7 @@
   {#if snapshot}
     <SearchField bind:value={query} {found} />
     <TypingLine bind:this={typist} onsent={typed} />
-    <div class="columns" bind:this={strip}>
+    <div class="columns">
       {#each columns as column (column.status)}
         <ColumnView {column} {labels} searching={words.length > 0} />
       {/each}
