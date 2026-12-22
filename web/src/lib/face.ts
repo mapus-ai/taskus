@@ -104,6 +104,8 @@ export interface Row {
   level: Level | undefined;
   levelName: string;
   limits: string;
+  // The hint over the level dot: the level and where it turns.
+  hint: string;
 }
 
 export function tableRows(metrics: readonly Metric[]): Row[] {
@@ -118,6 +120,7 @@ export function tableRows(metrics: readonly Metric[]): Row[] {
       level: m?.level,
       levelName: m?.level ? levelNames[m.level] : "—",
       limits: thresholds(m) || "—",
+      hint: m?.level ? [levelNames[m.level], thresholds(m)].filter(Boolean).join(": ") : "",
     };
   });
 }
