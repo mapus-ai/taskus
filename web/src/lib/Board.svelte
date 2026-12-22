@@ -303,8 +303,8 @@
     {/if}
   </div>
   {#if snapshot}
-    <TypingLine bind:this={typist} onsent={typed} />
     <SearchField bind:value={query} {found} />
+    <TypingLine bind:this={typist} onsent={typed} />
     <div class="columns" bind:this={strip}>
       {#each columns as column (column.status)}
         <ColumnView {column} {labels} searching={words.length > 0} />

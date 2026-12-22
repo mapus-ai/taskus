@@ -30,7 +30,7 @@
     bind:value
     {onkeydown}
     type="search"
-    placeholder="Номер, родитель, название, исполнитель"
+    placeholder="Номер, название, исполнитель"
     aria-label="Поиск по доске"
     autocomplete="off"
     spellcheck="false"
@@ -59,7 +59,7 @@
     align-items: center;
     gap: 8px;
     height: 36px;
-    margin: 0 0 28px;
+    margin: 12px 0 20px;
     padding: 0 6px 0 12px;
     color: var(--ink);
     background: var(--bg);
@@ -156,7 +156,7 @@
   }
   @media (max-width: 720px) {
     .search {
-      margin-bottom: 20px;
+      margin: 4px 0 12px;
     }
     /* 16 px: a phone does not zoom the page into a smaller field. */
     input {

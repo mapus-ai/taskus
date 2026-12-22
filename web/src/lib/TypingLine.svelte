@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
-  import { betweenMs, holdMs, keepSent, planLine, putWhole, speedup } from "./typing";
+  import { betweenMs, caretLeadMs, holdMs, keepSent, planLine, putWhole, speedup } from "./typing";
 
   // `onsent` is told when a line is down: the card may take its place then.
   let { onsent }: { onsent: (id: string) => void } = $props();
@@ -15,6 +15,8 @@
   let sent = $state<{ key: number; text: string }[]>([]);
   let live = $state("");
   let typingNow = $state(false);
+  // The caret is there only from caretLeadMs before a line to its last key.
+  let caret = $state(false);
   let announced = $state("");
   let stack: HTMLDivElement | undefined = $state();
   let liveLine: HTMLParagraphElement | undefined = $state();
@@ -50,8 +52,14 @@
           continue;
         }
         const factor = speedup(queue.length + 1);
+        // The lead counts from the caret on screen: the board may be
+        // re-drawing in the same moment.
+        caret = true;
+        await tick();
+        await wait(caretLeadMs);
         const chars: string[] = [];
-        for (const step of planLine(line.text, Math.random).steps) {
+        const steps = planLine(line.text, Math.random).steps;
+        for (const [i, step] of steps.entries()) {
           if (still()) break;
           // A real caret holds solid while keys move and blinks again when
           // the hand stops.
@@ -59,10 +67,13 @@
           if ("back" in step) chars.pop();
           else chars.push(step.ch);
           live = chars.join("");
+          // The last key is down: the caret goes at once.
+          if (i === steps.length - 1) caret = false;
           await wait(step.delay / factor);
           if (step.delay > 200) typingNow = false;
         }
         typingNow = false;
+        caret = false;
         if (!still()) await wait(between(...holdMs) / factor);
         await put(line, !still());
         if (queue.length > 0 && !still()) await wait((betweenMs * between(0.8, 1.2)) / factor);
@@ -70,6 +81,7 @@
     } finally {
       running = false;
       typingNow = false;
+      caret = false;
     }
   }
 
@@ -104,7 +116,7 @@
       {#each sent as line (line.key)}
         <p class="sent" data-key={line.key}>{line.text}</p>
       {/each}
-      <p class="live" bind:this={liveLine}>{live}<span class="caret"></span></p>
+      <p class="live" bind:this={liveLine}>{live}{#if caret}<span class="caret"></span>{/if}</p>
     </div>
   </div>
   <p class="announce" aria-live="polite">{announced}</p>
