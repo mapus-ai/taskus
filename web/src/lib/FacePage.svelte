@@ -112,7 +112,8 @@
   <div class="intro">
     <h1>Лицо</h1>
     <p class="lead">
-      Лицо Чернова показывает состояние доски и качества одним взглядом: каждая черта следует за своим числом.
+      <a href="https://ru.wikipedia.org/wiki/Лица_Чернова">Лицо Чернова</a> показывает состояние доски и качества
+      одним взглядом: каждая черта следует за своим числом.
       Метод предложил статистик Герман Чернов в 1973 году — люди замечают перемену в лице быстрее, чем в столбце
       цифр.
     </p>
@@ -132,21 +133,24 @@
       <h2 id="what">Что значат черты</h2>
       <table>
         <thead>
-          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th></tr>
+          <tr><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th><th scope="col">Оценка</th></tr>
         </thead>
         <tbody>
           {#each rows as row (row.key)}
             <tr>
               <td>{row.meaning}</td>
               <td>{row.metric?.label ?? row.code}</td>
-              <td class="num">
-                {number(row.metric)}
-                {#if row.metric?.level}<span class={["level", row.metric.level]}>{levelNames[row.metric.level]}</span>{/if}
-              </td>
+              <td class="num">{number(row.metric)}</td>
+              <td class={["level", row.metric?.level]}>{row.metric?.level ? levelNames[row.metric.level] : "—"}</td>
             </tr>
           {/each}
         </tbody>
       </table>
+      <p class="note">
+        Оценка сравнивает число с двумя порогами из настройки сервиса: «норма» — число в обычных пределах,
+        «внимание» — перешло первый порог, «плохо» — второй. Черта лица меняется плавно и раньше порога; очки
+        надеваются по оценке индекса качества.
+      </p>
       {#if others.length > 0}
         <p class="note">
           Ещё на доске: {#each others as m, i (m.code)}{i > 0 ? ", " : ""}{m.label.toLowerCase()} — {number(m)}{/each}.
@@ -212,8 +216,8 @@
   }
   .body {
     display: grid;
-    grid-template-columns: 300px minmax(0, 760px);
-    gap: 64px;
+    grid-template-columns: 240px minmax(0, 760px);
+    gap: 48px;
     align-items: start;
   }
   figure {
@@ -258,9 +262,8 @@
     font-variant-numeric: tabular-nums;
   }
   .level {
-    margin-left: 8px;
     color: var(--ink-3);
-    font-size: 13px;
+    white-space: nowrap;
   }
   .level.warn,
   .level.crit {

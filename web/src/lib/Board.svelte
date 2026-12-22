@@ -313,15 +313,16 @@
     margin: 0 auto;
     padding: 0 var(--gutter);
   }
-  /* The face takes the first of the six columns; the title, the counters
-     and the status line move one column right (#3422). */
+  /* The face and the block «Доска» side by side: the face as wide as it is
+     drawn, then the gap between blocks of the design (48 px, plan 3309
+     «Отступы»); the head of the page starts 44 px down. */
   .intro {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    column-gap: 40px;
+    grid-template-columns: 132px minmax(0, 1fr);
+    column-gap: 48px;
     row-gap: 12px;
     align-items: baseline;
-    padding: 32px 0 16px;
+    padding: 44px 0 16px;
   }
   .intro > :global(*) {
     grid-column: 2 / -1;
@@ -333,7 +334,6 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: min(100%, 132px);
     color: var(--ink-3);
     text-decoration: none;
   }
@@ -375,15 +375,12 @@
     .columns {
       gap: 28px;
     }
-    .intro {
-      column-gap: 28px;
-    }
   }
   /* Narrow screens: the columns scroll sideways, one snap per column. */
   @media (max-width: 1100px) {
     .intro {
       grid-template-columns: 96px minmax(0, 1fr);
-      column-gap: 24px;
+      column-gap: 28px;
     }
     .columns {
       grid-template-columns: repeat(6, 260px);
@@ -401,8 +398,8 @@
   @media (max-width: 720px) {
     .intro {
       grid-template-columns: 72px minmax(0, 1fr);
-      padding: 20px 0 12px;
-      column-gap: 16px;
+      padding: 28px 0 12px;
+      column-gap: 24px;
     }
     h1 {
       font-size: 28px;
