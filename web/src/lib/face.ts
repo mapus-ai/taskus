@@ -93,3 +93,31 @@ export function thresholds(m: Metric | undefined): string {
   const n = (v: number) => v.toLocaleString("ru-RU");
   return `внимание ${sign} ${n(m.warn)}, плохо ${sign} ${n(m.crit)}`;
 }
+
+// One row of the table on the page of the face: the feature in words, its
+// number, the value now, the level and the thresholds; "—" where there is none.
+export interface Row {
+  key: string;
+  meaning: string;
+  label: string;
+  value: string;
+  level: Level | undefined;
+  levelName: string;
+  limits: string;
+}
+
+export function tableRows(metrics: readonly Metric[]): Row[] {
+  const byCode = new Map(metrics.map((m) => [m.code, m]));
+  return Object.entries(mapping).map(([key, rule]) => {
+    const m = byCode.get(rule.metric);
+    return {
+      key,
+      meaning: meanings[key] ?? key,
+      label: m?.label ?? rule.metric,
+      value: m?.value === null || m?.value === undefined ? "—" : String(m.value),
+      level: m?.level,
+      levelName: m?.level ? levelNames[m.level] : "—",
+      limits: thresholds(m) || "—",
+    };
+  });
+}

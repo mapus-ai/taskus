@@ -178,6 +178,9 @@ func TestToldEvents(t *testing.T) {
 	if got := kinds(told(facts{done: 10}, facts{done: 10, quality: q(70)}, now)); got != "" {
 		t.Fatalf("the first index is no change; got %q", got)
 	}
+	if got := kinds(told(facts{done: 0}, facts{done: 1577}, now)); got != "" {
+		t.Fatalf("a done counter coming up from zero is a first read, not news; got %q", got)
+	}
 }
 
 func TestOnceRidesTheBoardStream(t *testing.T) {
@@ -278,5 +281,83 @@ func TestStatusRoute(t *testing.T) {
 	}
 	if rec := get(rec.Header().Get("ETag")); rec.Code != http.StatusNotModified {
 		t.Fatalf("same ETag: %d", rec.Code)
+	}
+}
+
+// Counting again with nothing changed keeps the state: same version, same
+// body, nothing in the stream.
+func TestUnchangedCountKeepsTheState(t *testing.T) {
+	svc, store := service(t)
+	if _, err := store.Set(fixture(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Once(now); err != nil {
+		t.Fatal(err)
+	}
+	before, tag := svc.JSON()
+	_, events := store.Open("")
+	last := events[len(events)-1].ID
+	for i := 1; i <= 3; i++ {
+		if err := svc.Once(now.Add(time.Duration(i) * 5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, tag2 := svc.JSON()
+	if string(before) != string(after) || tag != tag2 {
+		t.Fatalf("an unchanged count changed the state:\n%s\n%s", before, after)
+	}
+	if _, more := store.Open(last); len(more) != 0 {
+		t.Fatalf("an unchanged count sent %s", names(more))
+	}
+}
+
+// The state keeps the newest events, oldest first.
+func TestStatusKeepsTheNewestEvents(t *testing.T) {
+	svc, store := service(t)
+	snap := fixture(t)
+	if _, err := store.Set(snap); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Once(now); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= recent+3; i++ {
+		snap.Counters.Done++
+		if _, err := store.Set(snap); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Once(now.Add(time.Duration(i) * time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body, _ := svc.JSON()
+	var st Status
+	if err := json.Unmarshal(body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Events) != recent {
+		t.Fatalf("%d events, want %d", len(st.Events), recent)
+	}
+	first, last := st.Events[0].At, st.Events[recent-1].At
+	if !first.Equal(now.Add(4*time.Minute)) || !last.Equal(now.Add(time.Duration(recent+3)*time.Minute)) {
+		t.Fatalf("events from %s to %s: not the newest ten", first, last)
+	}
+}
+
+// A change of a threshold alone is a change of the state.
+func TestThresholdChangeIsAChange(t *testing.T) {
+	v, w1, w2, c := 1.0, 180.0, 200.0, 250.0
+	a := []Metric{{Code: "open_bugs", Value: &v, Level: LevelOK, Warn: &w1, Crit: &c}}
+	b := []Metric{{Code: "open_bugs", Value: &v, Level: LevelOK, Warn: &w2, Crit: &c}}
+	if sameMetrics(a, b) {
+		t.Fatal("a new warn threshold went unnoticed")
+	}
+	b[0].Warn, b[0].LowerIsWorse = &w1, true
+	if sameMetrics(a, b) {
+		t.Fatal("a new direction went unnoticed")
+	}
+	b[0].LowerIsWorse = false
+	if !sameMetrics(a, b) {
+		t.Fatal("equal metrics differ")
 	}
 }

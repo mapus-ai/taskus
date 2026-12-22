@@ -153,7 +153,9 @@ func level(m Metric, levels []config.Level) string {
 // told are the events between two counts.
 func told(was, now facts, at time.Time) []Event {
 	var out []Event
-	if now.done > was.done {
+	// A done counter that comes up from zero is a first read (a restart, a
+	// counter not loaded yet), not a task closed.
+	if was.done > 0 && now.done > was.done {
 		out = append(out, Event{Kind: "task.done", Valence: 0.6, At: at, Label: "Задача закрыта"})
 	}
 	if now.bugs > was.bugs {

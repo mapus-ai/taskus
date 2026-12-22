@@ -6,7 +6,7 @@
   import { formatTime } from "./board";
   import { base } from "./base";
   import { retryDelay } from "./events";
-  import { caption, levelNames, mapping, meanings, thresholds, type FaceEvent, type Metric, type Status } from "./face";
+  import { caption, mapping, tableRows, type FaceEvent, type Metric, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
 
   const pollMs = 30_000;
@@ -20,10 +20,7 @@
   // News that comes right after the stream opens is what was missed: not news.
   let quietUntil = 0;
 
-  const byCode = $derived(new Map<string, Metric>((status?.metrics ?? []).map((m) => [m.code, m])));
-  const rows = $derived(
-    Object.entries(mapping).map(([key, rule]) => ({ key, meaning: meanings[key] ?? key, metric: byCode.get(rule.metric), code: rule.metric })),
-  );
+  const rows = $derived(tableRows(status?.metrics ?? []));
   const news = $derived([...(status?.events ?? [])].reverse().slice(0, 5));
   const others = $derived((status?.metrics ?? []).filter((m) => !Object.values(mapping).some((r) => r.metric === m.code)));
 
@@ -139,10 +136,10 @@
           {#each rows as row (row.key)}
             <tr>
               <td>{row.meaning}</td>
-              <td>{row.metric?.label ?? row.code}</td>
-              <td class="num">{number(row.metric)}</td>
-              <td class={["level", row.metric?.level]}>{row.metric?.level ? levelNames[row.metric.level] : "—"}</td>
-              <td class="limits">{thresholds(row.metric) || "—"}</td>
+              <td>{row.label}</td>
+              <td class="num">{row.value}</td>
+              <td class={["level", row.level]}>{row.levelName}</td>
+              <td class="limits">{row.limits}</td>
             </tr>
           {/each}
         </tbody>
@@ -171,7 +168,7 @@
       <p>
         Каждая черта лица следует за своим числом. Чем выше индекс качества, тем веселее лицо, а чем больше
         открытых задач, тем заметнее усталость. Срочные задачи пугают его, важные задачи в работе заставляют
-        хмуриться, длинная очередь растрёпывает волосы. Задачи, которые долго ждут выкладки, отращивают щетину,
+        хмуриться, длинная очередь растрёпывает волосы. Чем больше задач ждёт выкладки, тем гуще щетина,
         открытые баги проступают прыщами. Когда индекс качества падает, лицо надевает очки: светлые — при
         «внимании», тёмные — при «плохо».
       </p>
