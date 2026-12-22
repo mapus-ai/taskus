@@ -133,6 +133,28 @@ func TestLevels(t *testing.T) {
 	}
 }
 
+func TestThresholdsTravelWithTheLevel(t *testing.T) {
+	snap := fixture(t)
+	levels := []config.Level{{Code: "quality_index", Warn: 65, Crit: 55, LowerIsWorse: true}, {Code: "open_bugs", Warn: 180, Crit: 250}}
+	ms, _ := count(&snap, nil, levels, config.Default().Board.DoneStatuses)
+	for _, m := range ms {
+		switch m.Code {
+		case "open_bugs":
+			if m.Warn == nil || *m.Warn != 180 || *m.Crit != 250 || m.LowerIsWorse {
+				t.Fatalf("open_bugs thresholds: %+v", m)
+			}
+		case "quality_index":
+			if m.Warn == nil || *m.Warn != 65 || !m.LowerIsWorse {
+				t.Fatalf("quality_index thresholds: %+v", m)
+			}
+		default:
+			if m.Warn != nil || m.Crit != nil {
+				t.Fatalf("%s has thresholds without a level: %+v", m.Code, m)
+			}
+		}
+	}
+}
+
 func TestToldEvents(t *testing.T) {
 	q := func(n int) *int { return &n }
 	was := facts{done: 10, bugs: 5, urgent: 0, quality: q(70)}
