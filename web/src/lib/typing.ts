@@ -37,12 +37,8 @@ export function withoutPending(column: Column, waiting: ReadonlySet<string>): Co
 // a hidden tab, a page back from the history, a stream that dropped and
 // replays the missed changes — takes its place on the board at once, without
 // a line. After the page comes back into view or the stream (re)opens, the
-// boards of the first catchUpMs are that catch-up.
+// boards of the first catchUpMs are that catch-up (motion.ts, catchingUp).
 export const catchUpMs = 3000;
-
-export function watching(hidden: boolean, now: number, quietUntil: number): boolean {
-  return !hidden && now >= quietUntil;
-}
 
 // What is typed for a card: «#N заголовок», or «#N Задача скрыта» for a card
 // the service hid (taskus:hidden). Cards labelled private or finance never

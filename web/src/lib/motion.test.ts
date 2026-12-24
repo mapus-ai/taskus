@@ -1,5 +1,17 @@
-import { describe, expect, it } from "vitest";
-import { currentPace, flightMs, flightStyle, nearView, setPace, shiftMs } from "./motion";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  catchingUp,
+  catchUp,
+  currentPace,
+  flightMs,
+  flightStyle,
+  instant,
+  nearView,
+  receive,
+  setPace,
+  shift,
+  shiftMs,
+} from "./motion";
 
 describe("flightMs", () => {
   it("grows with the distance between 350 and 900 ms", () => {
@@ -54,5 +66,44 @@ describe("setPace", () => {
     setPace(3);
     expect(currentPace()).toBe(3);
     setPace(1);
+  });
+});
+
+// A page opened again shows the present state at once: nothing it missed is
+// played back (the owner, 24.12.2026).
+describe("catchUp", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("lasts as long as it was asked to and is never cut short", () => {
+    const t = Date.now() + 1_000_000;
+    catchUp(3000, t);
+    catchUp(10, t);
+    expect(catchingUp(t + 2999)).toBe(true);
+    expect(catchingUp(t + 3000)).toBe(false);
+    expect(instant(t + 2999)).toBe(true);
+    expect(instant(t + 3000)).toBe(false);
+  });
+
+  it("stops flights, fades and shifts, and gives them back after", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.now() + 10_000_000);
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    vi.stubGlobal("getComputedStyle", () => ({ transform: "none", transformOrigin: "0 0" }));
+    const node = { isConnected: true, clientWidth: 190, clientHeight: 120, currentCSSZoom: 1 } as unknown as Element;
+    const rect = (top: number) =>
+      ({ top, left: 56, bottom: top + 120, right: 246, width: 190, height: 120 }) as unknown as DOMRect;
+    const rects = { from: rect(300), to: rect(420) };
+    const fadeIn = () => receive(node, { key: "card" })().duration;
+
+    catchUp(3000);
+    expect(shift(node, rects).duration).toBe(0);
+    expect(fadeIn()).toBe(0);
+    vi.advanceTimersByTime(3000);
+    expect(shift(node, rects).duration).not.toBe(0);
+    expect(fadeIn()).toBeGreaterThan(0);
   });
 });

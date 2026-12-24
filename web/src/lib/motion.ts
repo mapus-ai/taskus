@@ -21,10 +21,25 @@ export function lessMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Until then the page catches up with what it missed: it was hidden, or its
+// stream was down (typing.ts, catchUpMs). What comes meanwhile is the present
+// state, not news: it is shown at once and never played back (the owner,
+// 24.12.2026).
+let quietUntil = 0;
+
+export function catchUp(ms: number, now: number = Date.now()): void {
+  quietUntil = Math.max(quietUntil, now + ms);
+}
+
+export function catchingUp(now: number = Date.now()): boolean {
+  return now < quietUntil;
+}
+
 // Nobody watches a hidden tab: its changes take their places at once, as
-// under less motion (plan, «скрытая вкладка — без анимации, сразу итог»).
-function instant(): boolean {
-  return lessMotion() || (typeof document !== "undefined" && document.hidden);
+// under less motion (plan, «скрытая вкладка — без анимации, сразу итог») and
+// during a catch-up.
+export function instant(now: number = Date.now()): boolean {
+  return lessMotion() || (typeof document !== "undefined" && document.hidden) || catchingUp(now);
 }
 
 // The queue of many moves (queue.ts) plays faster as it grows: every

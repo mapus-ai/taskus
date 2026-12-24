@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Card, Snapshot } from "./types";
 import {
   catchUpMs,
-  watching,
   lineText,
   mistypeOf,
   neighbours,
@@ -220,13 +219,7 @@ describe("speedup", () => {
   });
 });
 
-describe("watching", () => {
-  it("types only in a visible page past the catch-up", () => {
-    expect(watching(false, 10_000, 0)).toBe(true);
-    expect(watching(false, 10_000, 10_000)).toBe(true);
-    expect(watching(false, 10_000, 10_000 + catchUpMs)).toBe(false);
-    expect(watching(true, 10_000, 0)).toBe(false);
-  });
+describe("catchUpMs", () => {
   it("gives the catch-up a few seconds, not more", () => {
     expect(catchUpMs).toBeGreaterThanOrEqual(1000);
     expect(catchUpMs).toBeLessThanOrEqual(5000);

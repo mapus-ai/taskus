@@ -1,12 +1,14 @@
 <script lang="ts">
   // A count whose changed digits roll like an odometer: the old digit leaves
   // and the new one comes in, upwards when the count grows and downwards
-  // when it falls. Unchanged digits stay still. With reduced motion the
-  // count just changes.
+  // when it falls. Unchanged digits stay still. With reduced motion, in a
+  // hidden tab and during a catch-up (motion.ts, instant) the count just
+  // changes.
   import { untrack } from "svelte";
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { digitSlots, formatCount } from "./board";
+  import { instant } from "./motion";
 
   let { value }: { value: number } = $props();
 
@@ -23,18 +25,15 @@
   const duration = 520;
   const stagger = 45;
 
-  function still(): boolean {
-    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  }
-
   function roll(node: Element, { place, leaving }: { place: number; leaving: boolean }) {
     // Entering digits come from below on growth; leaving ones go up.
     const from = up === leaving ? "-100%" : "100%";
+    const still = instant();
     return fly(node, {
       y: from,
       opacity: 0,
-      duration: still() ? 0 : duration,
-      delay: still() ? 0 : place * stagger,
+      duration: still ? 0 : duration,
+      delay: still ? 0 : place * stagger,
       easing: cubicOut,
     });
   }

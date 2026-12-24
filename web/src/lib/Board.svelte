@@ -8,10 +8,10 @@
   import { caption, type FaceEvent, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
   import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
-  import { currentPace, lessMotion, setPace } from "./motion";
+  import { catchUp, catchingUp, currentPace, instant, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
-  import { catchUpMs, lineText, newCards, speedup, watching, withoutPending } from "./typing";
+  import { catchUpMs, lineText, newCards, speedup, withoutPending } from "./typing";
   import type { Column, LabelDef, Snapshot } from "./types";
 
   // Changes come by the stream /events (step 3). While it is down (an old
@@ -45,12 +45,20 @@
   // The columns of `received` with the changes of the batch played so far;
   // the head of the batch makes them the next board.
   let draft: Column[] | null = null;
-  // Until then the boards that come are a catch-up (typing.ts, watching):
-  // their new cards take their places without a line.
-  let quietUntil = 0;
-  const quiet = () => {
-    quietUntil = Date.now() + catchUpMs;
-  };
+  // The page may have missed changes and has not read a board since: the next
+  // one is a catch-up however late it comes.
+  let behind = false;
+
+  // The boards that come now are a catch-up (motion.ts, instant): they are
+  // shown at once, without steps, flights and typed lines. So is what an
+  // older queue has not played yet.
+  function quiet(): void {
+    catchUp(catchUpMs);
+    const last = queue.at(-1);
+    queue = [];
+    if (last) snapshot = last;
+    typist?.settle();
+  }
 
   const labels = $derived(new Map<string, LabelDef>((snapshot?.labels ?? []).map((l) => [l.name, l])));
   const stale = $derived(snapshot !== null && isStale(snapshot.loaded_at, now));
@@ -65,17 +73,18 @@
 
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-  // A hidden tab and less motion get the result at once.
-  const still = () => document.hidden || lessMotion();
-
   function show(next: Snapshot): void {
-    const fresh = typist && watching(document.hidden, Date.now(), quietUntil) ? newCards(received, next) : [];
+    if (behind) {
+      behind = false;
+      quiet();
+    }
+    const fresh = typist && !document.hidden && !catchingUp() ? newCards(received, next) : [];
     received = next;
     if (fresh.length > 0 && typist) {
       pending = new Set([...pending, ...fresh.map((card) => card.id)]);
       typist.enqueue(fresh.map((card) => ({ id: card.id, text: lineText(card) })));
     }
-    if (!snapshot || still()) {
+    if (!snapshot || instant()) {
       queue = [];
       snapshot = next;
       return;
@@ -92,7 +101,7 @@
     playing = true;
     try {
       while (queue.length > 0) {
-        if (still()) {
+        if (instant()) {
           snapshot = queue.at(-1)!;
           queue = [];
           break;
@@ -123,7 +132,7 @@
   }
 
   function faceNews(e: FaceEvent): void {
-    if (Date.now() < quietUntil) return;
+    if (document.hidden || catchingUp()) return;
     face?.react(e);
   }
 
@@ -151,9 +160,11 @@
       if (!resp.ok) throw new Error(`${resp.status}`);
       const next = (await resp.json()) as Snapshot;
       if (isNewer(received, next)) show(next);
+      behind = false;
       failed = false;
       void loadStatus();
     } catch {
+      behind = true;
       failed = true;
     } finally {
       now = new Date();
@@ -182,7 +193,10 @@
       source = new EventSource(streamUrl);
       // Opened or opened again: what comes first is the board or the changes
       // missed meanwhile, not news.
-      source.addEventListener("open", quiet);
+      source.addEventListener("open", () => {
+        behind = false;
+        quiet();
+      });
       source.addEventListener("snapshot", (e) => {
         heard();
         draft = null;
@@ -222,6 +236,7 @@
       source.onerror = () => {
         heardAt = 0;
         draft = null;
+        behind = true;
         if (source?.readyState === EventSource.CLOSED) {
           source = null;
           refusals += 1;
@@ -254,7 +269,9 @@
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       quiet();
-      if (!alive()) void load();
+      if (alive()) return;
+      behind = true;
+      void load();
     };
     document.addEventListener("visibilitychange", onVisible);
     // Back from the history (bfcache): the page shows what it had; what came
