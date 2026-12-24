@@ -86,7 +86,9 @@ service refuses a secret file that anyone but its owner can read.
 
 The board header and the page `/production/face` (menu «Лицо») draw a
 Chernoff face with [chernoff-faces](https://github.com/juks/chernoff-faces),
-style `line`, variant `clean`. `internal/face` counts its state every
+style `line`, variant `clean`. It blinks, glances aside and yawns when tired
+(`life: true`); not in a hidden tab, out of view or under reduced motion.
+`internal/face` counts its state every
 `face.interval` (5 s) from the stores in memory and sends it only when it
 changed:
 

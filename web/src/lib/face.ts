@@ -62,7 +62,9 @@ export const meanings: Record<string, string> = {
 
 export const caption = "тимлид Леонид";
 
-// The face's settings; `still` (less motion) makes changes instant. No hints
+// The face's settings; `still` (less motion) makes changes instant. It blinks,
+// glances aside and yawns when tired (mapus#3420); the component itself keeps
+// it still under less motion, in a hidden tab and out of view. No hints
 // over the features: the page of the face has a table of them (the owner,
 // 22.12.2026).
 export function faceOptions(still: boolean): FaceOptions {
@@ -72,6 +74,7 @@ export function faceOptions(still: boolean): FaceOptions {
     look: { gender: "male", age: "adult", seed: 7 },
     mapping,
     tooltips: false,
+    life: true,
     transitionMs: still ? 0 : 900,
     label: `Лицо Чернова: ${caption}. Черты лица показывают состояние доски и качества`,
   };

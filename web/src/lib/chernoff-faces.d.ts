@@ -48,6 +48,7 @@ declare module "chernoff-faces" {
     transitionMs?: number;
     label?: string;
     reactions?: ReactionSettings | false;
+    life?: boolean | { blink?: number; glance?: boolean; yawn?: boolean; random?: () => number };
   }
 
   export type Verdict = "shown" | "pooled" | "repeat" | "stale" | "weak" | "invalid" | "off";

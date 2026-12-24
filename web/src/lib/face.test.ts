@@ -68,4 +68,8 @@ describe("face", () => {
     expect(faceOptions(false).variant).toBe("clean");
     expect(faceOptions(false).tooltips).toBe(false);
   });
+
+  it("is alive: blinks, glances and yawns at the component's own pace", () => {
+    expect(faceOptions(false).life).toBe(true);
+  });
 });
