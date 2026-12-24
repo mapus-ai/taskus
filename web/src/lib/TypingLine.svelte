@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
+  import { instant } from "./motion";
   import { betweenMs, caretLeadMs, holdMs, keepSent, planLine, putWhole, speedup } from "./typing";
 
   // `onsent` is told when a line is down: the card may take its place then.
@@ -26,12 +27,20 @@
   let gone = false;
   let lastKey = 0;
 
-  // A hidden tab and a request for less motion both get whole lines at once.
-  function still(): boolean {
-    return gone || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  }
+  // A hidden tab, a catch-up and a request for less motion get whole lines at
+  // once.
+  const still = () => gone || instant();
 
-  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  // Ends the pause the line is in; nothing while it is not in one.
+  let wake = () => {};
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
   const between = (min: number, max: number) => min + Math.random() * (max - min);
 
   // New lines go to the end of the queue; the queue is worked one line at a
@@ -39,6 +48,12 @@
   export function enqueue(lines: Line[]): void {
     queue.push(...lines);
     if (!running) void run();
+  }
+
+  // The page is back in view: the lines left from before go down whole, now,
+  // not after the pause the typing stopped in.
+  export function settle(): void {
+    wake();
   }
 
   async function run(): Promise<void> {
