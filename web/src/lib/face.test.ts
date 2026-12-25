@@ -2,7 +2,7 @@
 import { apply, checkMapping, type Rule } from "chernoff-faces";
 import { describe, expect, it } from "vitest";
 
-import { faceOptions, known, mapped, mapping, meanings, missing, tableRows, thresholds, type Metric } from "./face";
+import { faceOptions, known, mapped, mapping, meanings, missing, tableGroups, tableRows, thresholds, type Metric } from "./face";
 
 // The codes internal/face sends (face.go, count).
 const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p99", "deploy_hours", "done_day", "done_week"];
@@ -91,6 +91,17 @@ describe("face", () => {
     expect(missing([])).toEqual([]);
     expect(tableRows([site("page_p99", null)]).find((r) => r.key === "face_width:page_p99")).toMatchObject({ value: "нет данных", level: undefined });
     expect(tableRows([site("page_p99", 0.2)]).find((r) => r.key === "face_width:page_p99")!.value).toBe("0,2");
+  });
+
+  it("groups the table by kinds and loses no row", () => {
+    const groups = tableGroups([]);
+    expect(groups.map((g) => [g.title, g.rows.map((r) => r.key)])).toEqual([
+      ["Индекс качества", ["mood:quality_index", "glasses:quality_index"]],
+      ["Задачи", ["tiredness:open_tasks", "acne:open_bugs", "alarm:urgent", "anger:high_in_progress", "hair_messy:pickup", "neglect:deploy_hours"]],
+      ["Ошибки и задержки", ["alarm:errors_percent", "face_width:page_p99"]],
+    ]);
+    const keys = (rows: { key: string }[]) => rows.map((r) => r.key).sort();
+    expect(keys(groups.flatMap((g) => g.rows))).toEqual(keys(tableRows([])));
   });
 
   it("is still under less motion", () => {

@@ -135,6 +135,8 @@ export function number(m: Metric | undefined): string {
 // A feature that follows two numbers has two rows.
 export interface Row {
   key: string;
+  // The number of the row.
+  code: string;
   meaning: string;
   label: string;
   value: string;
@@ -145,11 +147,31 @@ export interface Row {
   hint: string;
 }
 
+// The table by kinds of numbers, in this order (the owner, 26.12.2026,
+// mapus#3737). The hours since the release stand with the tasks: a release is
+// what the finished ones wait for. A test holds every mapped number in a group.
+const kinds: { title: string; codes: string[] }[] = [
+  { title: "Индекс качества", codes: ["quality_index"] },
+  { title: "Задачи", codes: ["open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "deploy_hours"] },
+  { title: "Ошибки и задержки", codes: ["errors_percent", "page_p99"] },
+];
+
+export interface Group {
+  title: string;
+  rows: Row[];
+}
+
+export function tableGroups(metrics: readonly Metric[]): Group[] {
+  const rows = tableRows(metrics);
+  return kinds.map(({ title, codes }) => ({ title, rows: codes.flatMap((code) => rows.filter((r) => r.code === code)) }));
+}
+
 export function tableRows(metrics: readonly Metric[]): Row[] {
   const byCode = new Map(metrics.map((m) => [m.code, m]));
   return rules().map(([key, rule]) => {
     const m = byCode.get(rule.metric);
     return {
+      code: rule.metric,
       key: `${key}:${rule.metric}`,
       meaning: meanings[key] ?? key,
       label: m?.label ?? rule.metric,
