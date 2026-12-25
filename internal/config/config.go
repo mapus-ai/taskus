@@ -403,8 +403,8 @@ func (f Face) validate() []error {
 	if f.SiteEnv == "" {
 		errs = append(errs, errors.New("face: site_env is empty"))
 	}
-	if f.SiteInterval.Duration < 10*time.Second || f.SiteInterval.Duration > 5*time.Minute {
-		errs = append(errs, fmt.Errorf("face: site_interval %s must be from 10s to 5m", f.SiteInterval))
+	if f.SiteInterval.Duration < 10*time.Second || f.SiteInterval.Duration > 2*time.Minute {
+		errs = append(errs, fmt.Errorf("face: site_interval %s must be from 10s to 2m: a number lives five minutes", f.SiteInterval))
 	}
 	seen := map[string]bool{}
 	for _, l := range f.Levels {

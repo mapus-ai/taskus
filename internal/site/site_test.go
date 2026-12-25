@@ -57,7 +57,7 @@ func TestSmallWindowsDoNotShout(t *testing.T) {
 		requests, percent string
 		want              float64 // -1: not known
 	}{
-		{"43", "2.326", 0.5},  // one failure in the quietest window
+		{"40", "2.5", 0.5},    // one failure in a quiet window
 		{"100", "100", 50},    // all fail in a quiet hour: still loud
 		{"200", "3", 3},       // enough to be believed as it is
 		{"2000", "0.05", .05}, // a busy hour

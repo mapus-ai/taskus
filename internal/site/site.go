@@ -36,12 +36,12 @@ const (
 
 const (
 	// minRequests: with fewer requests than this in the window nothing is
-	// known of the errors. The quietest window of 11–25.12.2026 had 43, so
-	// fewer means that requests do not reach the application.
+	// known of the errors: even a quiet night has more, so requests do not
+	// reach the application.
 	minRequests = 20
 	// fullRequests: the share of errors counts over at least so many
-	// requests. One failure among 43 is 2.3 % and no news: here it is 0.5 %,
-	// while a site that fails half of them still gives 11 %.
+	// requests. One failure among 40 is 2.5 % and no news: here it is 0.5 %,
+	// while a site that fails half of them still gives 10 %.
 	fullRequests = 200
 	// keep is how long a number lives when Prometheus does not answer.
 	keep = 5 * time.Minute

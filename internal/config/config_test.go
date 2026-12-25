@@ -137,7 +137,7 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Quality.PrometheusURL = "ftp://h:1" },
 		func(c *Config) { c.Face.SiteEnv = "" },
 		func(c *Config) { c.Face.SiteInterval.Duration = time.Second },
-		func(c *Config) { c.Face.SiteInterval.Duration = time.Hour },
+		func(c *Config) { c.Face.SiteInterval.Duration = 5 * time.Minute },
 		func(c *Config) { c.Quality.PrometheusURL = "host.docker.internal:9391" },
 		func(c *Config) { c.Quality.PrometheusURL = "http://u:p@h:1" },
 		func(c *Config) { c.Quality.PrometheusURL = "http://h:1/?query=up" },
