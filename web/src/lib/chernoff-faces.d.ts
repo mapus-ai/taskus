@@ -11,7 +11,8 @@ declare module "chernoff-faces" {
     values?: Record<string, string | null>;
     max?: number;
   }
-  export type Mapping = Record<string, Rule>;
+  // A list: several metrics for one feature, the one furthest from calm is heard.
+  export type Mapping = Record<string, Rule | Rule[]>;
 
   export interface MetricInput {
     code: string;

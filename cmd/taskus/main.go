@@ -27,6 +27,7 @@ import (
 	"github.com/mapus-ai/taskus/internal/metrics"
 	"github.com/mapus-ai/taskus/internal/quality"
 	"github.com/mapus-ai/taskus/internal/server"
+	"github.com/mapus-ai/taskus/internal/site"
 	"github.com/mapus-ai/taskus/internal/sitecss"
 	"github.com/mapus-ai/taskus/web"
 )
@@ -108,7 +109,12 @@ func run() int {
 	}
 
 	// The face of the board (mapus#3416): its state rides the board stream.
-	faces := &face.Service{Board: store, Quality: reports, Levels: cfg.Face.Levels, Done: cfg.Board.DoneStatuses, Logger: logger.With("part", "face")}
+	health := &site.Store{}
+	if u := cfg.Quality.PrometheusURL; u != "" {
+		reader := &site.Reader{URL: u, HTTP: &http.Client{Timeout: 10 * time.Second}, Env: cfg.Face.SiteEnv}
+		go health.Run(ctx, reader, cfg.Face.SiteInterval.Duration, logger.With("part", "site"))
+	}
+	faces := &face.Service{Board: store, Quality: reports, Site: health, Levels: cfg.Face.Levels, Done: cfg.Board.DoneStatuses, Logger: logger.With("part", "face")}
 	go faces.Run(ctx, cfg.Face.Interval.Duration)
 
 	sheet := sitecss.New(cfg.SiteCSSFile, logger)

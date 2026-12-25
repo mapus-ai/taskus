@@ -1,23 +1,23 @@
 // The face of the board (mapus#3416, steps Ш7 and Ш10): a Chernoff face
 // (github.com/juks/chernoff-faces) whose features follow the numbers of the
-// board and the quality reports. The server counts the state
+// board, the quality reports and the health of the site. The server counts the state
 // (internal/face): the "status" event of /events and GET /api/status; the
 // "face.event" events are one-off news the face reacts to briefly.
 //
 // The style is the owner's choice of 22.12.2026: «Используй на сайте стиль
 // man line clean».
 
-import type { FaceEvent as ComponentEvent, FaceOptions, Mapping, MetricInput } from "chernoff-faces";
+import type { FaceEvent as ComponentEvent, FaceOptions, Mapping, MetricInput, Rule } from "chernoff-faces";
 
 export type Level = "ok" | "warn" | "crit";
 
 export interface Metric {
   code: string;
   label: string;
-  // null while its source has not loaded.
+  // null while its source has not loaded or does not answer.
   value: number | null;
   level?: Level;
-  source: "board" | "quality";
+  source: "board" | "quality" | "site";
   // The thresholds of the level (config face.levels); none without a level.
   warn?: number;
   crit?: number;
@@ -36,13 +36,22 @@ export interface Status {
 // What each number moves. Domains are set by the live numbers of 22.12.2026
 // (376 open tasks, 142 bugs, 13 important in progress, 17 in Pickup, 6
 // waiting for release, index 71): a usual day keeps the face calm, and it
-// changes visibly well before the levels of the config turn red.
+// changes visibly well before the levels of the config turn red. Those of the
+// site, by 14 days of its access log (config face.levels): the calm end is an
+// ordinary day, the other one is «плохо».
 export const mapping: Mapping = {
   mood: { metric: "quality_index", domain: [55, 85] },
   tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
   anger: { metric: "high_in_progress", domain: [10, 30] },
-  alarm: { metric: "urgent", domain: [0, 3] },
-  neglect: { metric: "ready_to_deploy", domain: [0, 30] },
+  alarm: [
+    { metric: "urgent", domain: [0, 3] },
+    { metric: "errors_percent", domain: [0.5, 3] },
+  ],
+  neglect: { metric: "deploy_hours", domain: [12, 96] },
+  // From the ordinary width up. The line style has no blush, and of the other
+  // free features (gaze, size of the eyes, width of the mouth) none changes
+  // the picture by even a tenth of what the width does.
+  face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
   hair_messy: { metric: "pickup", domain: [0, 60] },
   acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
   glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
@@ -55,6 +64,7 @@ export const meanings: Record<string, string> = {
   anger: "Хмурится: брови сведены",
   alarm: "Тревога: брови вверх, рот открыт",
   neglect: "Запущенность: отрастают волосы и борода",
+  face_width: "Широкое лицо",
   hair_messy: "Растрёпанные волосы",
   acne: "Прыщи",
   glasses: "Очки: светлые при «внимании», тёмные при «всё плохо»",
@@ -76,8 +86,23 @@ export function faceOptions(still: boolean): FaceOptions {
     tooltips: false,
     life: true,
     transitionMs: still ? 0 : 900,
-    label: `Лицо Чернова: ${caption}. Черты лица показывают состояние доски и качества`,
+    label: `Лицо Чернова: ${caption}. Черты лица показывают состояние доски, качества и сайта`,
   };
+}
+
+// The rules of the mapping, one per metric of a feature.
+function rules(): [string, Rule][] {
+  return Object.entries(mapping).flatMap(([key, given]) => [given].flat().map((rule): [string, Rule] => [key, rule]));
+}
+
+export const mapped: ReadonlySet<string> = new Set(rules().map(([, rule]) => rule.metric));
+
+// What the face is silent about: the names of its numbers without a value,
+// as a part of a sentence («ошибки сайта», without the unit).
+// The face holds what it knew of them, and so it may look calm for nothing:
+// the page fades it and says what is missing.
+export function missing(metrics: readonly Metric[]): string[] {
+  return metrics.filter((m) => m.value === null && mapped.has(m.code)).map((m) => m.label.replace(/, \S+$/, "").toLowerCase());
 }
 
 // The metrics the face can use: a number not loaded yet moves nothing (it
@@ -97,8 +122,15 @@ export function thresholds(m: Metric | undefined): string {
   return `внимание ${sign} ${n(m.warn)}, плохо ${sign} ${n(m.crit)}`;
 }
 
+export const noData = "нет данных";
+
+export function number(m: Metric | undefined): string {
+  return m?.value === null || m?.value === undefined ? noData : m.value.toLocaleString("ru-RU");
+}
+
 // One row of the table on the page of the face: the feature in words, its
 // number, the value now, the level and the thresholds; "—" where there is none.
+// A feature that follows two numbers has two rows.
 export interface Row {
   key: string;
   meaning: string;
@@ -113,17 +145,17 @@ export interface Row {
 
 export function tableRows(metrics: readonly Metric[]): Row[] {
   const byCode = new Map(metrics.map((m) => [m.code, m]));
-  return Object.entries(mapping).map(([key, rule]) => {
+  return rules().map(([key, rule]) => {
     const m = byCode.get(rule.metric);
     return {
-      key,
+      key: `${key}:${rule.metric}`,
       meaning: meanings[key] ?? key,
       label: m?.label ?? rule.metric,
-      value: m?.value === null || m?.value === undefined ? "—" : String(m.value),
+      value: number(m),
       level: m?.level,
       levelName: m?.level ? levelNames[m.level] : "—",
       limits: thresholds(m) || "—",
-      hint: m?.level ? [levelNames[m.level], thresholds(m)].filter(Boolean).join(": ") : "",
+      hint: m?.level ? [levelNames[m.level], thresholds(m)].filter(Boolean).join(": ") : m?.value === null ? noData : "",
     };
   });
 }

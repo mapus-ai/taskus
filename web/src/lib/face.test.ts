@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { apply, checkMapping } from "chernoff-faces";
+import { apply, checkMapping, type Rule } from "chernoff-faces";
 import { describe, expect, it } from "vitest";
 
-import { faceOptions, known, mapping, meanings, tableRows, thresholds, type Metric } from "./face";
+import { faceOptions, known, mapped, mapping, meanings, missing, tableRows, thresholds, type Metric } from "./face";
 
 // The codes internal/face sends (face.go, count).
-const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "done_day", "done_week"];
+const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p95", "deploy_hours", "done_day", "done_week"];
 
 describe("face", () => {
   it("has a mapping the component accepts", () => {
@@ -13,10 +13,8 @@ describe("face", () => {
   });
 
   it("moves features only by numbers the server sends, each explained on the page", () => {
-    for (const [key, rule] of Object.entries(mapping)) {
-      expect(served).toContain(rule.metric);
-      expect(meanings[key]).toBeTruthy();
-    }
+    for (const code of mapped) expect(served).toContain(code);
+    for (const key of Object.keys(mapping)) expect(meanings[key]).toBeTruthy();
   });
 
   it("does not smile at urgent tasks, however good the quality", () => {
@@ -27,7 +25,7 @@ describe("face", () => {
   });
 
   it("reads glasses from the levels of the server", () => {
-    expect(Object.keys(mapping.glasses!.values!)).toEqual(["ok", "warn", "crit"]);
+    expect(Object.keys((mapping.glasses as Rule).values!)).toEqual(["ok", "warn", "crit"]);
   });
 
   it("leaves out numbers that have not loaded", () => {
@@ -52,14 +50,45 @@ describe("face", () => {
       { code: "open_bugs", label: "Открытые баги", value: 190, level: "warn", source: "board", warn: 180, crit: 250 },
       { code: "quality_index", label: "Индекс качества", value: null, source: "quality", warn: 65, crit: 55, lower_is_worse: true },
     ]);
-    expect(rows.map((r) => r.key)).toEqual(Object.keys(mapping));
-    const acne = rows.find((r) => r.key === "acne")!;
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+    expect(rows.map((r) => r.key.split(":")[0]).filter((key, i, all) => key !== all[i - 1])).toEqual(Object.keys(mapping));
+    const acne = rows.find((r) => r.key === "acne:open_bugs")!;
     expect(acne).toMatchObject({ label: "Открытые баги", value: "190", level: "warn", levelName: "внимание", limits: "внимание ≥ 180, плохо ≥ 250" });
     expect(acne.hint).toBe("внимание: внимание ≥ 180, плохо ≥ 250");
-    const mood = rows.find((r) => r.key === "mood")!;
-    expect(mood).toMatchObject({ value: "—", levelName: "—", limits: "внимание ≤ 65, плохо ≤ 55" });
-    const alarm = rows.find((r) => r.key === "alarm")!;
-    expect(alarm).toMatchObject({ label: "urgent", value: "—", levelName: "—", limits: "—", hint: "" });
+    const mood = rows.find((r) => r.key === "mood:quality_index")!;
+    expect(mood).toMatchObject({ value: "нет данных", hint: "нет данных", levelName: "—", limits: "внимание ≤ 65, плохо ≤ 55" });
+    const alarm = rows.find((r) => r.key === "alarm:urgent")!;
+    expect(alarm).toMatchObject({ label: "urgent", value: "нет данных", levelName: "—", limits: "—", hint: "" });
+  });
+
+  const site = (code: string, value: number | null): Metric => ({ code, label: code, value, source: "site" });
+  const drawn = (numbers: Record<string, number>) => apply(checkMapping(mapping), numbers) as Record<string, number>;
+
+  it("is frightened by failing requests as by urgent tasks, whichever is worse", () => {
+    const calm = drawn({ urgent: 0, errors_percent: 0.5 });
+    expect(calm.mouth_open).toBe(0);
+    expect(drawn({ urgent: 0, errors_percent: 3 })).toEqual(drawn({ urgent: 3, errors_percent: 0 }));
+    expect(drawn({ urgent: 0, errors_percent: 1.5 }).mouth_open).toBeGreaterThan(0.2);
+  });
+
+  it("widens when pages are slow and grows a beard without releases; an ordinary day shows neither", () => {
+    const day = drawn({ page_p95: 0.2, deploy_hours: 12 });
+    expect(day.face_width).toBe(0.5);
+    expect(day.beard).toBe(0);
+    const widths = [0.2, 0.5, 1, 2, 9].map((page_p95) => drawn({ page_p95 }).face_width!);
+    expect(widths[2]).toBeGreaterThan(0.8);
+    expect(widths[3]).toBe(1);
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(drawn({ deploy_hours: 48 }).beard).toBeGreaterThan(0.4);
+    expect(drawn({ deploy_hours: 96 }).beard).toBe(1);
+  });
+
+  it("names the numbers it is silent about, and only its own", () => {
+    expect(missing([site("errors_percent", null), site("page_p95", 0.2), site("done_day", null)])).toEqual(["errors_percent"]);
+    expect(missing([{ ...site("errors_percent", null), label: "Ошибки сайта, %" }])).toEqual(["ошибки сайта"]);
+    expect(missing([])).toEqual([]);
+    expect(tableRows([site("page_p95", null)]).find((r) => r.key === "face_width:page_p95")).toMatchObject({ value: "нет данных", level: undefined });
+    expect(tableRows([site("page_p95", 0.2)]).find((r) => r.key === "face_width:page_p95")!.value).toBe("0,2");
   });
 
   it("is still under less motion", () => {

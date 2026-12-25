@@ -16,6 +16,7 @@ import (
 	"github.com/mapus-ai/taskus/internal/board"
 	"github.com/mapus-ai/taskus/internal/config"
 	"github.com/mapus-ai/taskus/internal/quality"
+	"github.com/mapus-ai/taskus/internal/site"
 )
 
 var now = time.Date(2026, 12, 19, 21, 0, 0, 0, time.UTC)
@@ -47,7 +48,7 @@ func service(t *testing.T) (*Service, *board.Store) {
 	t.Helper()
 	cfg := config.Default()
 	store := &board.Store{}
-	return &Service{Board: store, Quality: &quality.Store{}, Levels: cfg.Face.Levels, Done: cfg.Board.DoneStatuses, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, store
+	return &Service{Board: store, Quality: &quality.Store{}, Site: &site.Store{}, Levels: cfg.Face.Levels, Done: cfg.Board.DoneStatuses, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, store
 }
 
 // The hidden card of the fixture (#3301, Urgent, in Ready) counts nowhere,
@@ -73,7 +74,7 @@ func TestHiddenCardsCountNowhere(t *testing.T) {
 		t.Fatal("the fixture has no hidden card")
 	}
 	cfg := config.Default()
-	ms, f := count(&snap, nil, cfg.Face.Levels, cfg.Board.DoneStatuses)
+	ms, f := count(&snap, nil, site.Health{}, now, cfg.Face.Levels, cfg.Board.DoneStatuses)
 	if got := value(t, ms, "open_tasks"); got != float64(open) {
 		t.Fatalf("open_tasks = %v, want %d", got, open)
 	}
@@ -136,7 +137,7 @@ func TestLevels(t *testing.T) {
 func TestThresholdsTravelWithTheLevel(t *testing.T) {
 	snap := fixture(t)
 	levels := []config.Level{{Code: "quality_index", Warn: 65, Crit: 55, LowerIsWorse: true}, {Code: "open_bugs", Warn: 180, Crit: 250}}
-	ms, _ := count(&snap, nil, levels, config.Default().Board.DoneStatuses)
+	ms, _ := count(&snap, nil, site.Health{}, now, levels, config.Default().Board.DoneStatuses)
 	for _, m := range ms {
 		switch m.Code {
 		case "open_bugs":
@@ -359,5 +360,69 @@ func TestThresholdChangeIsAChange(t *testing.T) {
 	b[0].LowerIsWorse = false
 	if !sameMetrics(a, b) {
 		t.Fatal("equal metrics differ")
+	}
+}
+
+// The health of the site: rounded, with levels, and null — not zero, not
+// «норма» — once it is not known.
+func TestSiteHealth(t *testing.T) {
+	s, store := service(t)
+	snap := fixture(t)
+	if _, err := store.Set(snap); err != nil {
+		t.Fatal(err)
+	}
+	metric := func(code string) Metric {
+		t.Helper()
+		for _, m := range s.cur.Metrics {
+			if m.Code == code {
+				return m
+			}
+		}
+		t.Fatalf("no metric %s", code)
+		return Metric{}
+	}
+	codes := []string{"errors_percent", "page_p95", "deploy_hours"}
+	silent := func(when string) {
+		t.Helper()
+		for _, code := range codes {
+			if m := metric(code); m.Value != nil || m.Level != "" || m.Source != "site" {
+				t.Errorf("%s: %s is %+v", when, code, m)
+			}
+		}
+	}
+	once := func(at time.Time) {
+		t.Helper()
+		if err := s.Once(at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	once(now)
+	silent("before the first answer")
+
+	failed, p95, deployed := 3.04, 0.2349, now.Add(-49*time.Hour-50*time.Minute)
+	s.Site.Set(site.Health{ErrorsPercent: &failed, PageP95: &p95, Deployed: &deployed}, now)
+	once(now)
+	for i, want := range []struct {
+		value float64
+		level string
+	}{{3, LevelCrit}, {0.2, LevelOK}, {49, LevelWarn}} {
+		if m := metric(codes[i]); m.Value == nil || *m.Value != want.value || m.Level != want.level {
+			t.Errorf("%s: %+v, want %+v", codes[i], m, want)
+		}
+	}
+	version := s.cur.Version
+	p95 = 0.2351 // below what is shown: no new state
+	once(now.Add(time.Minute))
+	if s.cur.Version != version {
+		t.Error("a change nobody sees made a new state")
+	}
+	once(now.Add(6 * time.Minute))
+	silent("Prometheus silent for six minutes")
+
+	ahead := now.Add(time.Minute)
+	s.Site.Set(site.Health{Deployed: &ahead}, now)
+	once(now)
+	if m := metric("deploy_hours"); *m.Value != 0 {
+		t.Errorf("a clock ahead gave %v hours", *m.Value)
 	}
 }

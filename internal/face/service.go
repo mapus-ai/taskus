@@ -18,6 +18,7 @@ import (
 	"github.com/mapus-ai/taskus/internal/config"
 	"github.com/mapus-ai/taskus/internal/quality"
 	"github.com/mapus-ai/taskus/internal/server"
+	"github.com/mapus-ai/taskus/internal/site"
 )
 
 // Event names in the stream of the board.
@@ -28,11 +29,12 @@ const (
 
 // Service counts the state again every interval from what the stores hold,
 // and sends it on when it changed. Counting is cheap (the stores are in
-// memory); the interval also lets numbers that change with time alone in
-// later (time since the release).
+// memory); the interval also moves the numbers that change with time alone
+// (the hours since the release, a source that has gone silent).
 type Service struct {
 	Board   *board.Store
 	Quality *quality.Store
+	Site    *site.Store
 	Levels  []config.Level
 	// Done are the statuses of finished tasks: they are not open.
 	Done   []string
@@ -68,7 +70,7 @@ func (s *Service) Once(now time.Time) error {
 	if b == nil {
 		return nil
 	}
-	metrics, f := count(b, s.Quality.Snapshot(), s.Levels, s.Done)
+	metrics, f := count(b, s.Quality.Snapshot(), s.Site.Health(now), now, s.Levels, s.Done)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -38,6 +38,7 @@ quality:
   sync_interval: 1h
   # The daily series of the index from Prometheus of buddy, through the
   # narrow nginx server on the host (mapus#3303): only GET of query and
-  # query_range with a bare mapus_quality_* name; nginx adds the password.
-  # Not reachable — the chart lives on the reports.
+  # query_range with a bare mapus_quality_* or mapus_web_* name; nginx adds the
+  # password. Not reachable — the chart lives on the reports, and the face
+  # says it has no data of the site (mapus#3416).
   prometheus_url: http://host.docker.internal:9391
