@@ -69,7 +69,7 @@ export const meanings: Record<string, string> = {
   face_width: "Ширина лица",
   hair_messy: "Растрёпанные волосы",
   acne: "Прыщи",
-  glasses: "Очки: светлые при «внимании», тёмные при «всё плохо»",
+  glasses: "Очки: с диоптриями, чтобы всмотреться, тёмные, если «всё плохо»",
 };
 
 export const caption = "тимлид Леонид";
