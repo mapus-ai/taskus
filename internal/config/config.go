@@ -252,7 +252,7 @@ func Default() Config {
 				{Code: "urgent", Warn: 1, Crit: 3},
 				{Code: "high_in_progress", Warn: 20, Crit: 30},
 				{Code: "pickup", Warn: 30, Crit: 60},
-				{Code: "ready_to_deploy", Warn: 15, Crit: 30},
+				{Code: "ready_to_deploy", Warn: 15, Crit: 40}, // the owner, 26.12.2026
 				// Against the access log of prod over 11–25.12.2026, 4033
 				// samples five minutes apart, the errors damped for quiet
 				// hours (internal/site): at 1 % and over 2.4 % of the time,
