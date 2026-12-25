@@ -257,7 +257,7 @@ func Default() Config {
 				// samples five minutes apart, the errors damped for quiet
 				// hours (internal/site): at 1 % and over 2.4 % of the time,
 				// at 3 % 0.3 %; p95 is 0.2 s in the middle, at 1 s and over
-				// 0.8 % of the time, at 2 s 0.4 %. A release was 12 hours old
+				// 0.8 % of the time, at 2 s 0.5 %. A release was 12 hours old
 				// in the middle, 53 at most.
 				{Code: "errors_percent", Warn: 1, Crit: 3},
 				{Code: "page_p95", Warn: 1, Crit: 2},
