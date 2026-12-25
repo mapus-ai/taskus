@@ -1,6 +1,6 @@
 // Package face counts the state of the Chernoff face of the board
-// (mapus#3416, step Ш7): numbers from the board and the quality reports,
-// each with a level from the thresholds of the config. The page draws the
+// (mapus#3416, step Ш7): numbers from the board, the quality reports and the
+// health of the site, each with a level from the thresholds of the config. The page draws the
 // face with the chernoff-faces module; the state has its format
 // (schema/state.schema.json of juks/chernoff-faces).
 //
@@ -10,12 +10,14 @@
 package face
 
 import (
+	"math"
 	"slices"
 	"time"
 
 	"github.com/mapus-ai/taskus/internal/board"
 	"github.com/mapus-ai/taskus/internal/config"
 	"github.com/mapus-ai/taskus/internal/quality"
+	"github.com/mapus-ai/taskus/internal/site"
 )
 
 // Levels of a metric.
@@ -29,7 +31,8 @@ const (
 type Metric struct {
 	Code  string `json:"code"`
 	Label string `json:"label"`
-	// Value is null while its source has not loaded.
+	// Value is null while its source has not loaded or does not answer: the
+	// page says «нет данных» then, and never takes it for a calm face.
 	Value  *float64 `json:"value"`
 	Level  string   `json:"level,omitempty"`
 	Source string   `json:"source"`
@@ -71,8 +74,18 @@ type facts struct {
 	quality *int
 }
 
-// count is the state of the board and the reports: the metrics and the facts.
-func count(b *board.Snapshot, q *quality.Snapshot, levels []config.Level, done []string) ([]Metric, facts) {
+// round keeps d decimals: finer changes are not worth a new state on every page.
+func round(v *float64, d int) *float64 {
+	if v == nil {
+		return nil
+	}
+	k := math.Pow10(d)
+	r := math.Round(*v*k) / k
+	return &r
+}
+
+// count is the state now: the metrics and the facts.
+func count(b *board.Snapshot, q *quality.Snapshot, h site.Health, now time.Time, levels []config.Level, done []string) ([]Metric, facts) {
 	var open, bugs, urgent, high, pickup, waiting int
 	for _, col := range b.Columns {
 		if slices.Contains(done, col.Status) {
@@ -110,6 +123,12 @@ func count(b *board.Snapshot, q *quality.Snapshot, levels []config.Level, done [
 	if index != nil {
 		indexValue = num(*index)
 	}
+	// Whole hours since the release; a clock a little ahead is no release in
+	// the future.
+	var sinceDeploy *float64
+	if h.Deployed != nil {
+		sinceDeploy = num(max(0, int(now.Sub(*h.Deployed).Hours())))
+	}
 	metrics := []Metric{
 		{Code: "quality_index", Label: "Индекс качества", Value: indexValue, Source: "quality"},
 		{Code: "open_tasks", Label: "Открытые задачи", Value: num(open), Source: "board"},
@@ -118,6 +137,9 @@ func count(b *board.Snapshot, q *quality.Snapshot, levels []config.Level, done [
 		{Code: "high_in_progress", Label: "Важные в работе", Value: num(high), Source: "board"},
 		{Code: "pickup", Label: "В очереди", Value: num(pickup), Source: "board"},
 		{Code: "ready_to_deploy", Label: "Ждут выкладки", Value: num(waiting), Source: "board"},
+		{Code: "errors_percent", Label: "Ошибки сайта, %", Value: round(h.ErrorsPercent, 1), Source: "site"},
+		{Code: "page_p95", Label: "Задержка страниц, с", Value: round(h.PageP95, 1), Source: "site"},
+		{Code: "deploy_hours", Label: "Часов с последнего выката", Value: sinceDeploy, Source: "site"},
 		{Code: "done_day", Label: "Сделано за сутки", Value: num(b.Counters.Day), Source: "board"},
 		{Code: "done_week", Label: "Сделано за неделю", Value: num(b.Counters.Week), Source: "board"},
 	}

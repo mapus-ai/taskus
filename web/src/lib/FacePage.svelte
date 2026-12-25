@@ -6,7 +6,7 @@
   import { formatTime } from "./board";
   import { base } from "./base";
   import { retryDelay } from "./events";
-  import { caption, mapping, tableRows, type FaceEvent, type Metric, type Status } from "./face";
+  import { caption, mapped, missing, number, tableRows, type FaceEvent, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
 
   const pollMs = 30_000;
@@ -22,9 +22,8 @@
 
   const rows = $derived(tableRows(status?.metrics ?? []));
   const news = $derived([...(status?.events ?? [])].reverse().slice(0, 5));
-  const others = $derived((status?.metrics ?? []).filter((m) => !Object.values(mapping).some((r) => r.metric === m.code)));
-
-  const number = (m: Metric | undefined) => (m?.value === null || m?.value === undefined ? "—" : String(m.value));
+  const others = $derived((status?.metrics ?? []).filter((m) => !mapped.has(m.code)));
+  const silent = $derived(missing(status?.metrics ?? []));
 
   function take(next: Status): void {
     if (status && next.version === status.version && next.at === status.at) return;
@@ -126,6 +125,7 @@
       <figcaption>
         {caption}
         {#if status}<span class="when">состояние на {formatTime(status.at)}</span>{/if}
+        {#if silent.length > 0}<span class="warn" role="status">нет данных: {silent.join(", ")}</span>{/if}
         {#if failed}<span class="warn" role="status">нет связи с сервером</span>{/if}
       </figcaption>
     </figure>
@@ -168,12 +168,13 @@
       <p>
         Чем лучше обстоят дела, тем веселее и опрятней выглядит Леонид. Наоборот, чем больше нерешённых проблем и
         открытых задач, тем более заметна его усталость. Леонид не любит внезапные «влёты», поэтому срочные задачи
-        пугают его, важные заставляют хмуриться. Просматривая длинный хвост MR, ожидающих ревью, он машинально
-        взъерошивает причёску.
+        и ошибки на сайте пугают его, важные заставляют хмуриться. Просматривая длинный хвост MR, ожидающих ревью, он
+        машинально взъерошивает причёску.
       </p>
       <p>
         В долгих переговорах с админом Константином о сроках ближайшего релиза он забывает бриться. Из-за багов
-        руководитель разработки испытывает стресс, который неизменно приводит к высыпаниям на лице.
+        руководитель разработки испытывает стресс, который неизменно приводит к высыпаниям на лице, а от медленных
+        страниц оно расплывается вширь.
       </p>
       <p>
         Если падает индекс качества, Леонид погружается в разбор системных журналов и надевает очки. Если выправить

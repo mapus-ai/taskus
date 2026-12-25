@@ -24,7 +24,8 @@ Rules for agents: [AGENTS.md](AGENTS.md).
 | `internal/server` | Echo app: page, assets, health, security headers, limits |
 | `internal/board` | the project board: GraphQL reads, counters, hidden cards, `/api/board` |
 | `internal/quality` | quality reports of mapus `man/quality/reports`: the index block, the series, report pages, `/api/quality`; the daily series from Prometheus of buddy (`prometheus.go`, mapus#3303) |
-| `internal/face` | the state of the Chernoff face of the board (mapus#3416): numbers of the board and quality with levels, events, `/api/status` |
+| `internal/face` | the state of the Chernoff face of the board (mapus#3416): numbers of the board, quality and the site with levels, events, `/api/status` |
+| `internal/site` | the health of mapus.ai for the face, from Prometheus of buddy: errors, page latency, last release |
 | `internal/metrics` | Prometheus registry on a separate listener |
 | `internal/sitecss` | the address of the shared style sheet of mapus, numbered by its contents |
 | `web/` | the page: Svelte 5 + Vite + TypeScript; `web/dist` is embedded into the binary |
@@ -103,6 +104,16 @@ changed:
 
 Hidden cards are not counted, private ones never reach the board: the state
 carries numbers only, no titles or card numbers (`face_test.go`).
+
+The health of the site (`internal/site`) is `errors_percent`, `page_p95` and
+`deploy_hours`: gauges `mapus_web_*` of the stand `face.site_env` (`prod`), read
+every `face.site_interval` (1 min) from `quality.prometheus_url`.
+
+- A share of errors of few requests is not believed: it is counted over at
+  least 200 requests, so one failure in a quiet quarter of an hour is 0.5 % at
+  most; under 20 requests nothing is known.
+- No series, or five minutes without an answer, is `null`: the feature keeps
+  its place, the face fades and the page says «нет данных».
 
 Levels (`ok`, `warn`, `crit`) come from `face.levels`; a list in the file
 replaces the defaults whole:
@@ -189,6 +200,6 @@ The container never sees Prometheus itself: it asks a narrow nginx server on
 the host (`host.docker.internal:9391`) that lets in only the subnet of the
 stand's network (pinned by `stand.sh`, `TASKUS_SUBNET`), only `GET` of
 `/api/v1/query` and `/api/v1/query_range`, only a bare `mapus_quality_*`
-name with `time`, `start`, `end`, `step`, and adds the Prometheus password
+or `mapus_web_*` name with `time`, `start`, `end`, `step`, and adds the Prometheus password
 itself. Six requests a reload. Prometheus not reachable — the last daily
 series stays, and without one the chart lives on the reports.

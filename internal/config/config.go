@@ -124,8 +124,9 @@ type Quality struct {
 	SourceDir string `yaml:"source_dir"`
 	// PrometheusURL is the narrow nginx server in front of Prometheus of
 	// buddy (mapus#3303): only GET of query and query_range with a bare
-	// mapus_quality_* name, the password added by nginx. Empty — no daily
-	// series, the chart lives on the reports.
+	// mapus_quality_* or mapus_web_* name, the password added by nginx. Empty —
+	// no daily series, the chart lives on the reports, and the face knows
+	// nothing of the site (internal/site).
 	PrometheusURL string `yaml:"prometheus_url"`
 }
 
@@ -135,6 +136,12 @@ type Quality struct {
 type Face struct {
 	// Interval is how often the state is counted again from the stores.
 	Interval Duration `yaml:"interval"`
+	// SiteEnv is the stand of mapus whose health the face shows (the label env
+	// of mapus_web_* in Prometheus, quality.prometheus_url): prod on every
+	// stand of taskus, as the board is one too. SiteInterval is how often it
+	// is read.
+	SiteEnv      string   `yaml:"site_env"`
+	SiteInterval Duration `yaml:"site_interval"`
 	// Levels are the thresholds of the metrics, by code.
 	Levels []Level `yaml:"levels"`
 }
@@ -232,7 +239,9 @@ func Default() Config {
 			SyncInterval: Duration{24 * time.Hour},
 		},
 		Face: Face{
-			Interval: Duration{5 * time.Second},
+			Interval:     Duration{5 * time.Second},
+			SiteEnv:      "prod",
+			SiteInterval: Duration{time.Minute},
 			// Set against the board and the index of 22.12.2026 (open 376,
 			// bugs 142, high in progress 13, Pickup 17, waiting for release 6,
 			// index 71): such a day is ok.
@@ -244,6 +253,15 @@ func Default() Config {
 				{Code: "high_in_progress", Warn: 20, Crit: 30},
 				{Code: "pickup", Warn: 30, Crit: 60},
 				{Code: "ready_to_deploy", Warn: 15, Crit: 30},
+				// Against the access log of prod over 11–25.12.2026, 4033
+				// samples five minutes apart, the errors damped for quiet
+				// hours (internal/site): at 1 % and over 2.4 % of the time,
+				// at 3 % 0.3 %; p95 is 0.2 s in the middle, at 1 s and over
+				// 0.8 % of the time, at 2 s 0.5 %. A release was 12 hours old
+				// in the middle, 53 at most.
+				{Code: "errors_percent", Warn: 1, Crit: 3},
+				{Code: "page_p95", Warn: 1, Crit: 2},
+				{Code: "deploy_hours", Warn: 48, Crit: 96},
 			},
 		},
 	}
@@ -381,6 +399,12 @@ func (f Face) validate() []error {
 	var errs []error
 	if f.Interval.Duration < time.Second {
 		errs = append(errs, fmt.Errorf("face: interval %s is below 1s", f.Interval))
+	}
+	if f.SiteEnv == "" {
+		errs = append(errs, errors.New("face: site_env is empty"))
+	}
+	if f.SiteInterval.Duration < 10*time.Second || f.SiteInterval.Duration > 2*time.Minute {
+		errs = append(errs, fmt.Errorf("face: site_interval %s must be from 10s to 2m: a number lives five minutes", f.SiteInterval))
 	}
 	seen := map[string]bool{}
 	for _, l := range f.Levels {
