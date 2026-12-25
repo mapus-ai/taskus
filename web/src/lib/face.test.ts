@@ -94,8 +94,8 @@ describe("face", () => {
   it("groups the table by kinds and loses no row", () => {
     const groups = tableGroups([]);
     expect(groups.map((g) => [g.title, g.rows.map((r) => r.key)])).toEqual([
-      ["Индекс качества", ["mood:quality_index", "glasses:quality_index"]],
-      ["Задачи", ["tiredness:open_tasks", "acne:open_bugs", "alarm:urgent", "anger:high_in_progress", "hair_messy:pickup", "neglect:deploy_hours"]],
+      ["Индекс качества", ["mood:quality_index"]],
+      ["Задачи", ["tiredness:open_tasks", "acne:open_bugs", "alarm:urgent", "anger:high_in_progress", "hair_messy:pickup", "glasses:ready_to_deploy", "neglect:deploy_hours"]],
       ["Ошибки и задержки", ["alarm:errors_percent", "face_width:page_p95"]],
     ]);
     const keys = (rows: { key: string }[]) => rows.map((r) => r.key).sort();

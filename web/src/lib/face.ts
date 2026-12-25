@@ -54,7 +54,9 @@ export const mapping: Mapping = {
   face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
   hair_messy: { metric: "pickup", domain: [0, 60] },
   acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
-  glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
+  // The finished tasks that wait for a release (the owner, 26.12.2026): the
+  // mood already follows the index.
+  glasses: { metric: "ready_to_deploy", values: { ok: null, warn: "light", crit: "dark" } },
 };
 
 // What each expression means on the page of the face, in words.
@@ -150,7 +152,7 @@ export interface Row {
 // what the finished ones wait for. A test holds every mapped number in a group.
 const kinds: { title: string; codes: string[] }[] = [
   { title: "Индекс качества", codes: ["quality_index"] },
-  { title: "Задачи", codes: ["open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "deploy_hours"] },
+  { title: "Задачи", codes: ["open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "deploy_hours"] },
   { title: "Ошибки и задержки", codes: ["errors_percent", "page_p95"] },
 ];
 
