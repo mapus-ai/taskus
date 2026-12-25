@@ -42,13 +42,13 @@ func one(v string) map[string]string { return map[string]string{"prod": v, "test
 
 func TestReadsTheStandAsked(t *testing.T) {
 	h, err := prom(t, map[string]map[string]string{
-		metricRequests: one("400"), metricErrors: one("1.5"), metricP95: one("0.25"), metricDeploy: one("1798166876"),
+		metricRequests: one("400"), metricErrors: one("1.5"), metricP99: one("0.25"), metricDeploy: one("1798166876"),
 	}).Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *h.ErrorsPercent != 1.5 || *h.PageP95 != 0.25 || h.Deployed.Unix() != 1798166876 {
-		t.Fatalf("got %v %v %v", *h.ErrorsPercent, *h.PageP95, h.Deployed)
+	if *h.ErrorsPercent != 1.5 || *h.PageP99 != 0.25 || h.Deployed.Unix() != 1798166876 {
+		t.Fatalf("got %v %v %v", *h.ErrorsPercent, *h.PageP99, h.Deployed)
 	}
 }
 
@@ -84,9 +84,10 @@ func TestNoSeriesIsNotZero(t *testing.T) {
 	other := map[string]string{"test": "5"}
 	for name, series := range map[string]map[string]map[string]string{
 		"nothing at all": {},
-		"another stand":  {metricRequests: other, metricErrors: other, metricP95: other, metricDeploy: other},
-		"not a number":   {metricRequests: one("300"), metricErrors: one("NaN"), metricP95: one("NaN"), metricDeploy: one("NaN")},
+		"another stand":  {metricRequests: other, metricErrors: other, metricP99: other, metricDeploy: other},
+		"not a number":   {metricRequests: one("300"), metricErrors: one("NaN"), metricP99: one("NaN"), metricDeploy: one("NaN")},
 		"no requests":    {metricErrors: one("0")},
+		"only p95":       {"mapus_web_page_p95_seconds": one("0.2")},
 	} {
 		h, err := prom(t, series).Read(context.Background())
 		if err != nil {
@@ -120,8 +121,8 @@ func TestOldNumbersAreForgotten(t *testing.T) {
 		t.Fatal("an empty store knows something")
 	}
 	v := 0.2
-	s.Set(Health{PageP95: &v}, at)
-	if s.Health(at.Add(keep)).PageP95 == nil {
+	s.Set(Health{PageP99: &v}, at)
+	if s.Health(at.Add(keep)).PageP99 == nil {
 		t.Fatal("forgotten too early")
 	}
 	if s.Health(at.Add(keep+time.Second)) != (Health{}) {
@@ -152,7 +153,7 @@ func TestRunKeepsTheLastAnswerOverAFailure(t *testing.T) {
 	}
 	stop()
 	<-done
-	if s.Health(time.Now()).PageP95 == nil {
+	if s.Health(time.Now()).PageP99 == nil {
 		t.Fatal("one failed read wiped the numbers")
 	}
 	if n := strings.Count(log.String(), "not read"); n != 1 {

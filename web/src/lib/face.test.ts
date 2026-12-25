@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { faceOptions, known, mapped, mapping, meanings, missing, tableRows, thresholds, type Metric } from "./face";
 
 // The codes internal/face sends (face.go, count).
-const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p95", "deploy_hours", "done_day", "done_week"];
+const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p99", "deploy_hours", "done_day", "done_week"];
 
 describe("face", () => {
   it("has a mapping the component accepts", () => {
@@ -72,11 +72,12 @@ describe("face", () => {
   });
 
   it("widens when pages are slow and grows a beard without releases; an ordinary day shows neither", () => {
-    const day = drawn({ page_p95: 0.2, deploy_hours: 12 });
+    const day = drawn({ page_p99: 0.2, deploy_hours: 12 });
     expect(day.face_width).toBe(0.5);
     expect(day.beard).toBe(0);
-    const widths = [0.2, 0.5, 1, 2, 9].map((page_p95) => drawn({ page_p95 }).face_width!);
-    expect(widths[2]).toBeGreaterThan(0.8);
+    const widths = [0.2, 0.5, 1, 2, 9].map((page_p99) => drawn({ page_p99 }).face_width!);
+    // The scale is the owner's: 0.3–2 s, by the square root (mapus#3737).
+    expect(widths.map((w) => Math.round(w * 100) / 100)).toEqual([0.5, 0.67, 0.82, 1, 1]);
     expect(widths[3]).toBe(1);
     expect(widths).toEqual([...widths].sort((a, b) => a - b));
     expect(drawn({ deploy_hours: 48 }).beard).toBeGreaterThan(0.4);
@@ -84,11 +85,12 @@ describe("face", () => {
   });
 
   it("names the numbers it is silent about, and only its own", () => {
-    expect(missing([site("errors_percent", null), site("page_p95", 0.2), site("done_day", null)])).toEqual(["errors_percent"]);
+    expect(missing([site("errors_percent", null), site("page_p99", 0.2), site("done_day", null)])).toEqual(["errors_percent"]);
     expect(missing([{ ...site("errors_percent", null), label: "Ошибки сайта, %" }])).toEqual(["ошибки сайта"]);
+    expect(missing([{ ...site("page_p99", null), label: "Задержка страниц (P99), с" }])).toEqual(["задержка страниц (P99)"]);
     expect(missing([])).toEqual([]);
-    expect(tableRows([site("page_p95", null)]).find((r) => r.key === "face_width:page_p95")).toMatchObject({ value: "нет данных", level: undefined });
-    expect(tableRows([site("page_p95", 0.2)]).find((r) => r.key === "face_width:page_p95")!.value).toBe("0,2");
+    expect(tableRows([site("page_p99", null)]).find((r) => r.key === "face_width:page_p99")).toMatchObject({ value: "нет данных", level: undefined });
+    expect(tableRows([site("page_p99", 0.2)]).find((r) => r.key === "face_width:page_p99")!.value).toBe("0,2");
   });
 
   it("is still under less motion", () => {

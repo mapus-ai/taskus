@@ -38,7 +38,9 @@ export interface Status {
 // waiting for release, index 71): a usual day keeps the face calm, and it
 // changes visibly well before the levels of the config turn red. Those of the
 // site, by 14 days of its access log (config face.levels): the calm end is an
-// ordinary day, the other one is «плохо».
+// ordinary day, the other one is «плохо». The scale of the latency was set for
+// p95 and kept for p99 by the owner's word (mapus#3737): the face is a little
+// wider than ordinary on most days.
 export const mapping: Mapping = {
   mood: { metric: "quality_index", domain: [55, 85] },
   tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
@@ -51,7 +53,7 @@ export const mapping: Mapping = {
   // From the ordinary width up. The line style has no blush, and of the other
   // free features (gaze, size of the eyes, width of the mouth) none changes
   // the picture by even a tenth of what the width does.
-  face_width: { metric: "page_p95", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
+  face_width: { metric: "page_p99", domain: [0.3, 2], range: [0.5, 1], curve: "sqrt" },
   hair_messy: { metric: "pickup", domain: [0, 60] },
   acne: { metric: "open_bugs", domain: [100, 300], max: 8 },
   glasses: { metric: "quality_index", values: { ok: null, warn: "light", crit: "dark" } },
@@ -102,7 +104,7 @@ export const mapped: ReadonlySet<string> = new Set(rules().map(([, rule]) => rul
 // The face holds what it knew of them, and so it may look calm for nothing:
 // the page fades it and says what is missing.
 export function missing(metrics: readonly Metric[]): string[] {
-  return metrics.filter((m) => m.value === null && mapped.has(m.code)).map((m) => m.label.replace(/, \S+$/, "").toLowerCase());
+  return metrics.filter((m) => m.value === null && mapped.has(m.code)).map((m) => m.label[0]!.toLowerCase() + m.label.slice(1).replace(/, \S+$/, ""));
 }
 
 // The metrics the face can use: a number not loaded yet moves nothing (it

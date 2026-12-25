@@ -256,11 +256,12 @@ func Default() Config {
 				// Against the access log of prod over 11–25.12.2026, 4033
 				// samples five minutes apart, the errors damped for quiet
 				// hours (internal/site): at 1 % and over 2.4 % of the time,
-				// at 3 % 0.3 %; p95 is 0.2 s in the middle, at 1 s and over
-				// 0.8 % of the time, at 2 s 0.5 %. A release was 12 hours old
-				// in the middle, 53 at most.
+				// at 3 % 0.3 %. A release was 12 hours old in the middle, 53
+				// at most. The latency levels were set for p95; the owner kept
+				// them for p99 (mapus#3737), which is 0.4 s in the middle, at
+				// 1 s and over 12 % of the time, at 2 s 5 %.
 				{Code: "errors_percent", Warn: 1, Crit: 3},
-				{Code: "page_p95", Warn: 1, Crit: 2},
+				{Code: "page_p99", Warn: 1, Crit: 2},
 				{Code: "deploy_hours", Warn: 48, Crit: 96},
 			},
 		},

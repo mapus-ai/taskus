@@ -105,8 +105,8 @@ changed:
 Hidden cards are not counted, private ones never reach the board: the state
 carries numbers only, no titles or card numbers (`face_test.go`).
 
-The health of the site (`internal/site`) is `errors_percent`, `page_p95` and
-`deploy_hours`: gauges `mapus_web_*` of the stand `face.site_env` (`prod`), read
+The health of the site (`internal/site`) is `errors_percent`, `page_p99`
+(the 99th percentile, no other one stands in for it) and `deploy_hours`: gauges `mapus_web_*` of the stand `face.site_env` (`prod`), read
 every `face.site_interval` (1 min) from `quality.prometheus_url`.
 
 - A share of errors of few requests is not believed: it is counted over at
