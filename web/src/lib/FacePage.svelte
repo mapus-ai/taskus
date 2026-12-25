@@ -6,7 +6,7 @@
   import { formatTime } from "./board";
   import { base } from "./base";
   import { retryDelay } from "./events";
-  import { caption, mapped, missing, number, tableRows, type FaceEvent, type Status } from "./face";
+  import { caption, mapped, missing, number, tableGroups, type FaceEvent, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
 
   const pollMs = 30_000;
@@ -20,7 +20,7 @@
   // News that comes right after the stream opens is what was missed: not news.
   let quietUntil = 0;
 
-  const rows = $derived(tableRows(status?.metrics ?? []));
+  const groups = $derived(tableGroups(status?.metrics ?? []));
   const news = $derived([...(status?.events ?? [])].reverse().slice(0, 5));
   const others = $derived((status?.metrics ?? []).filter((m) => !mapped.has(m.code)));
   const silent = $derived(missing(status?.metrics ?? []));
@@ -136,18 +136,21 @@
         <thead>
           <tr><th scope="col" class="mark" aria-label="Оценка"></th><th scope="col">Черта</th><th scope="col">Число</th><th scope="col">Сейчас</th></tr>
         </thead>
-        <tbody>
-          {#each rows as row (row.key)}
-            <tr>
-              <td class="mark">
-                <span class={["dot", row.level]} role="img" aria-label={row.hint || undefined} title={row.hint || undefined}></span>
-              </td>
-              <td>{row.meaning}</td>
-              <td>{row.label}</td>
-              <td class="num">{row.value}</td>
-            </tr>
-          {/each}
-        </tbody>
+        {#each groups as group (group.title)}
+          <tbody>
+            <tr><th scope="rowgroup" colspan="4" class="group">{group.title}</th></tr>
+            {#each group.rows as row (row.key)}
+              <tr>
+                <td class="mark">
+                  <span class={["dot", row.level]} role="img" aria-label={row.hint || undefined} title={row.hint || undefined}></span>
+                </td>
+                <td>{row.meaning}</td>
+                <td>{row.label}</td>
+                <td class="num">{row.value}</td>
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
       </table>
       {#if others.length > 0}
         <p class="note">
@@ -168,11 +171,11 @@
       <p>
         Чем лучше обстоят дела, тем веселее и опрятней выглядит Леонид. Наоборот, чем больше нерешённых проблем и
         открытых задач, тем более заметна его усталость. Леонид не любит внезапные «влёты», поэтому срочные задачи
-        и ошибки на сайте пугают его, важные заставляют хмуриться. Просматривая длинный хвост MR, ожидающих ревью, он
-        машинально взъерошивает причёску.
+        и ошибки на сайте пугают его, важные заставляют хмуриться. Просматривая длинную очередь задач, он машинально
+        взъерошивает причёску.
       </p>
       <p>
-        В долгих переговорах с админом Константином о сроках ближайшего релиза он забывает бриться. Из-за багов
+        Леонид забывает бриться и стричься, пока не организует с админом Константином выпуск релиза. Из-за багов
         руководитель разработки испытывает стресс, который неизменно приводит к высыпаниям на лице, а от медленных
         страниц оно расплывается вширь.
       </p>
@@ -272,6 +275,13 @@
     color: var(--ink-3);
     font-weight: 400;
     font-size: 13px;
+  }
+  /* The kind of the numbers below: more air above than between the rows. */
+  .group {
+    padding-top: 24px;
+    color: var(--ink);
+    font-size: inherit;
+    font-weight: 500;
   }
   .num {
     white-space: nowrap;
