@@ -243,14 +243,16 @@ func Default() Config {
 			SiteEnv:      "prod",
 			SiteInterval: Duration{time.Minute},
 			// Set against the board and the index of 22.12.2026 (open 376,
-			// bugs 142, high in progress 13, Pickup 17, waiting for release 6,
+			// bugs 142, Pickup 17, waiting for release 6,
 			// index 71): such a day is ok.
 			Levels: []Level{
 				{Code: "quality_index", Warn: 65, Crit: 55, LowerIsWorse: true},
 				{Code: "open_tasks", Warn: 450, Crit: 600},
 				{Code: "open_bugs", Warn: 180, Crit: 250},
 				{Code: "urgent", Warn: 1, Crit: 3},
-				{Code: "high_in_progress", Warn: 20, Crit: 30},
+				// All the tasks in progress (the owner, 26.12.2026): over
+				// 20–26.12.2026 about 50 in the middle, 40 at least, 88 at most.
+				{Code: "in_progress", Warn: 80, Crit: 120},
 				{Code: "pickup", Warn: 30, Crit: 60},
 				{Code: "ready_to_deploy", Warn: 15, Crit: 40}, // the owner, 26.12.2026
 				// Against the access log of prod over 11–25.12.2026, 4033

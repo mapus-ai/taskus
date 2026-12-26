@@ -86,7 +86,7 @@ func round(v *float64, d int) *float64 {
 
 // count is the state now: the metrics and the facts.
 func count(b *board.Snapshot, q *quality.Snapshot, h site.Health, now time.Time, levels []config.Level, done []string) ([]Metric, facts) {
-	var open, bugs, urgent, high, pickup, waiting int
+	var open, bugs, urgent, working, pickup, waiting int
 	for _, col := range b.Columns {
 		if slices.Contains(done, col.Status) {
 			continue
@@ -104,9 +104,7 @@ func count(b *board.Snapshot, q *quality.Snapshot, h site.Health, now time.Time,
 			}
 			switch col.Status {
 			case "In progress":
-				if c.Priority == "High" || c.Priority == "Urgent" {
-					high++
-				}
+				working++
 			case "Pickup":
 				pickup++
 			case "Ready to deploy":
@@ -134,7 +132,7 @@ func count(b *board.Snapshot, q *quality.Snapshot, h site.Health, now time.Time,
 		{Code: "open_tasks", Label: "Открытые задачи", Value: num(open), Source: "board"},
 		{Code: "open_bugs", Label: "Открытые баги", Value: num(bugs), Source: "board"},
 		{Code: "urgent", Label: "Срочные задачи", Value: num(urgent), Source: "board"},
-		{Code: "high_in_progress", Label: "Важные в работе", Value: num(high), Source: "board"},
+		{Code: "in_progress", Label: "В работе", Value: num(working), Source: "board"},
 		{Code: "pickup", Label: "В очереди", Value: num(pickup), Source: "board"},
 		{Code: "ready_to_deploy", Label: "Ждут выкладки", Value: num(waiting), Source: "board"},
 		{Code: "errors_percent", Label: "Ошибки сайта, %", Value: round(h.ErrorsPercent, 1), Source: "site"},

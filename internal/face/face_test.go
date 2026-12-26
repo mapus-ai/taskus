@@ -55,7 +55,7 @@ func service(t *testing.T) (*Service, *board.Store) {
 // and nothing of any card leaves with the state.
 func TestHiddenCardsCountNowhere(t *testing.T) {
 	snap := fixture(t)
-	var hidden, open, urgent int
+	var hidden, open, urgent, working int
 	for _, col := range snap.Columns {
 		for _, c := range col.Cards {
 			if c.Hidden {
@@ -68,6 +68,9 @@ func TestHiddenCardsCountNowhere(t *testing.T) {
 					urgent++
 				}
 			}
+			if col.Status == "In progress" {
+				working++
+			}
 		}
 	}
 	if hidden == 0 {
@@ -77,6 +80,9 @@ func TestHiddenCardsCountNowhere(t *testing.T) {
 	ms, f := count(&snap, nil, site.Health{}, now, cfg.Face.Levels, cfg.Board.DoneStatuses)
 	if got := value(t, ms, "open_tasks"); got != float64(open) {
 		t.Fatalf("open_tasks = %v, want %d", got, open)
+	}
+	if got := value(t, ms, "in_progress"); working == 0 || got != float64(working) {
+		t.Fatalf("in_progress = %v, want %d: every visible task in progress, whatever its priority", got, working)
 	}
 	if got := value(t, ms, "urgent"); got != float64(urgent) || f.urgent != urgent {
 		t.Fatalf("urgent = %v (facts %d), want %d: the hidden Urgent card was counted", got, f.urgent, urgent)
