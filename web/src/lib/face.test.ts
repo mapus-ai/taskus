@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { faceOptions, known, mapped, mapping, meanings, missing, tableGroups, tableRows, thresholds, type Metric } from "./face";
 
 // The codes internal/face sends (face.go, count).
-const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p99", "deploy_hours", "done_day", "done_week"];
+const served = ["quality_index", "open_tasks", "open_bugs", "urgent", "in_progress", "pickup", "ready_to_deploy", "errors_percent", "page_p99", "deploy_hours", "done_day", "done_week"];
 
 describe("face", () => {
   it("has a mapping the component accepts", () => {
@@ -97,7 +97,7 @@ describe("face", () => {
     const groups = tableGroups([]);
     expect(groups.map((g) => [g.title, g.rows.map((r) => r.key)])).toEqual([
       ["Индекс качества", ["mood:quality_index"]],
-      ["Задачи", ["tiredness:open_tasks", "acne:open_bugs", "alarm:urgent", "anger:high_in_progress", "hair_messy:pickup", "glasses:ready_to_deploy", "neglect:deploy_hours"]],
+      ["Задачи", ["tiredness:open_tasks", "acne:open_bugs", "alarm:urgent", "anger:in_progress", "hair_messy:pickup", "glasses:ready_to_deploy", "neglect:deploy_hours"]],
       ["Ошибки и задержки", ["alarm:errors_percent", "face_width:page_p99"]],
     ]);
     const keys = (rows: { key: string }[]) => rows.map((r) => r.key).sort();

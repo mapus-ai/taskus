@@ -34,8 +34,8 @@ export interface Status {
 }
 
 // What each number moves. Domains are set by the live numbers of 22.12.2026
-// (376 open tasks, 142 bugs, 13 important in progress, 17 in Pickup, 6
-// waiting for release, index 71): a usual day keeps the face calm, and it
+// (376 open tasks, 142 bugs, 17 in Pickup, 6 waiting for release, index 71;
+// about 50 in progress over 20–26.12.2026): a usual day keeps the face calm, and it
 // changes visibly well before the levels of the config turn red. Those of the
 // site, by 14 days of its access log (config face.levels): the calm end is an
 // ordinary day, the other one is «плохо». The scale of the latency was set for
@@ -44,7 +44,7 @@ export interface Status {
 export const mapping: Mapping = {
   mood: { metric: "quality_index", domain: [55, 85] },
   tiredness: { metric: "open_tasks", domain: [250, 600], curve: "sqrt" },
-  anger: { metric: "high_in_progress", domain: [10, 30] },
+  anger: { metric: "in_progress", domain: [40, 120] },
   alarm: [
     { metric: "urgent", domain: [0, 3] },
     { metric: "errors_percent", domain: [0.5, 3] },
@@ -154,7 +154,7 @@ export interface Row {
 // what the finished ones wait for. A test holds every mapped number in a group.
 const kinds: { title: string; codes: string[] }[] = [
   { title: "Индекс качества", codes: ["quality_index"] },
-  { title: "Задачи", codes: ["open_tasks", "open_bugs", "urgent", "high_in_progress", "pickup", "ready_to_deploy", "deploy_hours"] },
+  { title: "Задачи", codes: ["open_tasks", "open_bugs", "urgent", "in_progress", "pickup", "ready_to_deploy", "deploy_hours"] },
   { title: "Ошибки и задержки", codes: ["errors_percent", "page_p99"] },
 ];
 
