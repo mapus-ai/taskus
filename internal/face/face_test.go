@@ -381,7 +381,7 @@ func TestSiteHealth(t *testing.T) {
 		t.Fatalf("no metric %s", code)
 		return Metric{}
 	}
-	codes := []string{"errors_percent", "page_p95", "deploy_hours"}
+	codes := []string{"errors_percent", "page_p99", "deploy_hours"}
 	silent := func(when string) {
 		t.Helper()
 		for _, code := range codes {
@@ -399,8 +399,8 @@ func TestSiteHealth(t *testing.T) {
 	once(now)
 	silent("before the first answer")
 
-	failed, p95, deployed := 3.04, 0.2349, now.Add(-49*time.Hour-50*time.Minute)
-	s.Site.Set(site.Health{ErrorsPercent: &failed, PageP95: &p95, Deployed: &deployed}, now)
+	failed, p99, deployed := 3.04, 0.2349, now.Add(-49*time.Hour-50*time.Minute)
+	s.Site.Set(site.Health{ErrorsPercent: &failed, PageP99: &p99, Deployed: &deployed}, now)
 	once(now)
 	for i, want := range []struct {
 		value float64
@@ -411,7 +411,7 @@ func TestSiteHealth(t *testing.T) {
 		}
 	}
 	version := s.cur.Version
-	p95 = 0.2351 // below what is shown: no new state
+	p99 = 0.2351 // below what is shown: no new state
 	once(now.Add(time.Minute))
 	if s.cur.Version != version {
 		t.Error("a change nobody sees made a new state")

@@ -30,7 +30,7 @@ import (
 const (
 	metricRequests = "mapus_web_requests"
 	metricErrors   = "mapus_web_errors_percent"
-	metricP95      = "mapus_web_page_p95_seconds"
+	metricP99      = "mapus_web_page_p99_seconds"
 	metricDeploy   = "mapus_web_deploy_timestamp_seconds"
 )
 
@@ -53,8 +53,9 @@ const (
 type Health struct {
 	// ErrorsPercent is the share of 5xx, damped for quiet hours (fullRequests).
 	ErrorsPercent *float64
-	// PageP95 is the 95th percentile of the page time, seconds.
-	PageP95 *float64
+	// PageP99 is the 99th percentile of the page time, seconds (mapus#3737).
+	// Another percentile never stands in for it.
+	PageP99 *float64
 	// Deployed is when the site was last released.
 	Deployed *time.Time
 }
@@ -71,15 +72,15 @@ type Reader struct {
 // Read asks for all the numbers; one that has no series is nil.
 func (r *Reader) Read(ctx context.Context) (Health, error) {
 	var values [4]*float64
-	for i, metric := range []string{metricRequests, metricErrors, metricP95, metricDeploy} {
+	for i, metric := range []string{metricRequests, metricErrors, metricP99, metricDeploy} {
 		v, err := r.gauge(ctx, metric)
 		if err != nil {
 			return Health{}, err
 		}
 		values[i] = v
 	}
-	requests, failed, p95, deployed := values[0], values[1], values[2], values[3]
-	h := Health{PageP95: p95}
+	requests, failed, p99, deployed := values[0], values[1], values[2], values[3]
+	h := Health{PageP99: p99}
 	if requests != nil && failed != nil && *requests >= minRequests {
 		v := *failed * *requests / math.Max(*requests, fullRequests)
 		h.ErrorsPercent = &v
