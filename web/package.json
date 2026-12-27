@@ -18,6 +18,6 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "chernoff-faces": "github:juks/chernoff-faces#cea0c5cdd7120f0474383743f5eeddd2abaaace2"
+    "chernoff-faces": "github:juks/chernoff-faces#6eb91c503663e00edc6aed2dc9b999128ba82243"
   }
 }
