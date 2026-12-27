@@ -7,7 +7,7 @@ no deletion from S3.
 
 ## Always
 
-- **Tasks and plans live in `mapus-ai/mapus`**, label `service:taskus`; the plan
+- **Tasks and plans live in `mapus-ai/mapus`**, label `service:Taskus`; the plan
   is `todo/plans/3286-taskus.md` there. Status on the Mapus board.
 - **Names in code are English words**; commit messages and PR texts here are in
   English. What a person reads on the page is Russian.

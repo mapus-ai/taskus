@@ -88,9 +88,11 @@ func Build(raw Raw, cfg config.Board, now time.Time) Snapshot {
 		index[c.Status] = i
 		snap.Columns = append(snap.Columns, Column{Status: c.Status, Title: c.Title, Cards: []Card{}})
 	}
-	allowed := make(map[string]bool, len(cfg.Labels))
+	// GitHub label names ignore case: a card carries the name as the config
+	// spells it, however the label is written there.
+	allowed := make(map[string]string, len(cfg.Labels))
 	for _, l := range cfg.Labels {
-		allowed[l.Name] = true
+		allowed[strings.ToLower(l.Name)] = l.Name
 		snap.Labels = append(snap.Labels, LabelDef{Name: l.Name, Title: l.Title, Color: l.Color})
 	}
 	order := func(name string) int {
@@ -172,7 +174,7 @@ func newestFirst(cards []Card, at []time.Time) {
 	copy(cards, sorted)
 }
 
-func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order func(string) int) Card {
+func buildCard(item RawItem, cfg config.Board, allowed map[string]string, order func(string) int) Card {
 	is := item.Content
 	card := Card{
 		ID:       item.ID,
@@ -205,8 +207,8 @@ func buildCard(item RawItem, cfg config.Board, allowed map[string]bool, order fu
 		if cfg.HiddenLabel != "" && strings.EqualFold(l.Name, cfg.HiddenLabel) {
 			card.Hidden = true
 		}
-		if allowed[l.Name] && !slices.Contains(card.Labels, l.Name) {
-			card.Labels = append(card.Labels, l.Name)
+		if name, ok := allowed[strings.ToLower(l.Name)]; ok && !slices.Contains(card.Labels, name) {
+			card.Labels = append(card.Labels, name)
 		}
 	}
 	slices.SortStableFunc(card.Labels, func(a, b string) int { return order(a) - order(b) })

@@ -12,7 +12,7 @@ lives in memory; after a restart the service loads everything again.
 
 Plan and decisions: [mapus-ai/mapus `todo/plans/3286-taskus.md`](https://github.com/mapus-ai/mapus/blob/main/todo/plans/3286-taskus.md),
 issue [mapus-ai/mapus#3286](https://github.com/mapus-ai/mapus/issues/3286). Tasks
-and plans of taskus live in `mapus-ai/mapus` with the label `service:taskus`.
+and plans of taskus live in `mapus-ai/mapus` with the label `service:Taskus`.
 Rules for agents: [AGENTS.md](AGENTS.md).
 
 ## Layout

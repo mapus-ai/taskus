@@ -225,9 +225,10 @@ func Default() Config {
 			},
 			Labels: []Label{
 				{Name: "bug", Title: "Баг", Color: "#c62828"},
-				{Name: "service:datus", Title: "Datus", Color: "#1f7a5c"},
-				{Name: "service:seekus", Title: "seekus", Color: "#6a4bc4"},
-				{Name: "service:taskus", Title: "taskus", Color: "#8a5a14"},
+				// Projects are written with a capital letter (the owner, 27.12.2026).
+				{Name: "service:Datus", Title: "Datus", Color: "#1f7a5c"},
+				{Name: "service:Seekus", Title: "Seekus", Color: "#6a4bc4"},
+				{Name: "service:Taskus", Title: "Taskus", Color: "#8a5a14"},
 				{Name: "has-plan", Title: "План", Color: "#2b5f92"},
 			},
 		},
