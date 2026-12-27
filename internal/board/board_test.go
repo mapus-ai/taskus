@@ -74,11 +74,17 @@ func TestBuild(t *testing.T) {
 	if c := cards(snap, "Pickup")[0]; c.Repo != "datus" || c.Number != 250 {
 		t.Fatalf("other repository: %+v", c)
 	}
-	if c := cards(snap, "Done")[0]; c.Priority != "Low" || !reflect.DeepEqual(c.Labels, []string{"service:datus"}) {
+	if c := cards(snap, "Done")[0]; c.Priority != "Low" || !reflect.DeepEqual(c.Labels, []string{"service:Datus"}) { // "service:datus" in the data: case does not matter
 		t.Fatalf("done card: %+v", c)
 	}
 	if len(snap.Labels) != 5 || snap.Labels[0] != (LabelDef{Name: "bug", Title: "Баг", Color: "#c62828"}) {
 		t.Fatalf("label dictionary: %+v", snap.Labels)
+	}
+	// Projects are written with a capital letter (the owner, 27.12.2026).
+	for i, title := range []string{"Datus", "Seekus", "Taskus"} {
+		if l := snap.Labels[i+1]; l.Title != title || l.Name != "service:"+title {
+			t.Errorf("project label %d: %+v, want %s", i, l, title)
+		}
 	}
 }
 
@@ -344,7 +350,7 @@ func TestHiddenFailsClosed(t *testing.T) {
 		t.Helper()
 		for _, it := range raw.Items {
 			if it.Content != nil && it.Content.Number == 3176 {
-				return buildCard(it, cfg, map[string]bool{}, func(string) int { return 0 })
+				return buildCard(it, cfg, map[string]string{}, func(string) int { return 0 })
 			}
 		}
 		t.Fatal("no #3176 in the fixture")
