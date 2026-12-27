@@ -731,3 +731,26 @@ func TestColumnsLatestArrivalFirst(t *testing.T) {
 		t.Fatalf("Выполняются %v, want %v", got, want)
 	}
 }
+
+// Labels on GitHub and names in the config may differ in case, either way
+// round, and the old and the new spelling together give one label.
+func TestLabelCaseDoesNotMatter(t *testing.T) {
+	cfg := config.Default().Board
+	allowed := map[string]string{"service:datus": "service:Datus"}
+	raw := fixtureRaw(t)
+	for _, names := range [][]string{{"service:datus"}, {"service:Datus"}, {"service:datus", "service:Datus"}} {
+		item := raw.Items[0]
+		content := *item.Content
+		content.Labels.Nodes = nil
+		for _, name := range names {
+			content.Labels.Nodes = append(content.Labels.Nodes, struct {
+				Name string `json:"name"`
+			}{name})
+		}
+		item.Content = &content
+		card := buildCard(item, cfg, allowed, func(string) int { return 0 })
+		if !reflect.DeepEqual(card.Labels, []string{"service:Datus"}) {
+			t.Errorf("labels %v gave %v", names, card.Labels)
+		}
+	}
+}
