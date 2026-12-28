@@ -105,6 +105,16 @@ changed:
 Hidden cards are not counted, private ones never reach the board: the state
 carries numbers only, no titles or card numbers (`face_test.go`).
 
+**A page left open for days.** The board and the page of the face hold the
+stream through `web/src/lib/live.ts`. EventSource comes back only from a drop
+it is told about; a computer that slept or a network that changed leave a
+connection that looks open and says nothing. So a stream without a word for
+60 s (the server pings every 25 s) is opened again, in a hidden tab too, and
+at once when the tab is back in view. Until it speaks the visible page polls,
+and every request has a limit of 20 s: one that hung used to stop the polls.
+A change that does not fit the board opens the stream anew as well — it then
+starts with the whole board.
+
 The health of the site (`internal/site`) is `errors_percent`, `page_p99`
 (the 99th percentile, no other one stands in for it) and `deploy_hours`: gauges `mapus_web_*` of the stand `face.site_env` (`prod`), read
 every `face.site_interval` (1 min) from `quality.prometheus_url`.
