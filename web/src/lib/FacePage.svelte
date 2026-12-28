@@ -5,17 +5,15 @@
   // /api/status while the stream is down.
   import { formatTime } from "./board";
   import { base } from "./base";
-  import { retryDelay } from "./events";
   import { caption, mapped, missing, number, tableGroups, type FaceEvent, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
+  import { live, within } from "./live";
 
   const pollMs = 30_000;
-  const aliveMs = 60_000;
 
   let face: ReturnType<typeof FaceView> | undefined = $state();
   let status = $state<Status | null>(null);
   let failed = $state(false);
-  let heardAt = 0;
   let tag = "";
   // News that comes right after the stream opens is what was missed: not news.
   let quietUntil = 0;
@@ -35,7 +33,7 @@
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
       if (tag) headers["If-None-Match"] = tag;
-      const resp = await fetch(`${base}/api/status`, { cache: "no-cache", headers });
+      const resp = await fetch(`${base}/api/status`, { cache: "no-cache", headers, signal: within() });
       if (resp.status === 304 || resp.status === 503) return;
       if (!resp.ok) throw new Error(`${resp.status}`);
       tag = resp.headers.get("ETag") ?? "";
@@ -46,56 +44,33 @@
     }
   }
 
-  function listen(): () => void {
-    if (typeof EventSource !== "function") return () => {};
-    let source: EventSource | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let refusals = 0;
-    const heard = () => {
-      heardAt = Date.now();
-      refusals = 0;
-      failed = false;
-    };
-    const open = () => {
-      source = new EventSource(`${base}/events`);
-      source.addEventListener("open", () => {
-        quietUntil = Date.now() + 3_000;
-      });
-      source.addEventListener("ping", heard);
-      source.addEventListener("snapshot", heard);
-      source.addEventListener("status", (e) => {
-        heard();
-        take(JSON.parse((e as MessageEvent<string>).data) as Status);
-      });
-      source.addEventListener("face.event", (e) => {
-        heard();
-        if (Date.now() >= quietUntil) face?.react(JSON.parse((e as MessageEvent<string>).data) as FaceEvent);
-      });
-      source.onerror = () => {
-        heardAt = 0;
-        if (source?.readyState === EventSource.CLOSED) {
-          source = null;
-          refusals += 1;
-          retry = setTimeout(open, retryDelay(refusals));
-        }
-      };
-    };
-    open();
-    return () => {
-      clearTimeout(retry);
-      source?.close();
-    };
-  }
-
   $effect(() => {
     void load();
-    const unlisten = listen();
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !(heardAt > 0 && Date.now() - heardAt < aliveMs)) void load();
-    }, pollMs);
+    const stream = live(`${base}/events`, {
+      heard: () => {
+        failed = false;
+      },
+      opened: () => {
+        quietUntil = Date.now() + 3_000;
+      },
+      events: {
+        // The page needs nothing of the board but the sign of life.
+        snapshot: () => {},
+        status: (data) => take(JSON.parse(data) as Status),
+        "face.event": (data) => {
+          if (Date.now() >= quietUntil) face?.react(JSON.parse(data) as FaceEvent);
+        },
+      },
+    });
+    const ask = () => {
+      if (document.visibilityState === "visible" && !stream.alive()) void load();
+    };
+    const timer = setInterval(ask, pollMs);
+    document.addEventListener("visibilitychange", ask);
     return () => {
-      unlisten();
+      stream.stop();
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
     };
   });
 </script>

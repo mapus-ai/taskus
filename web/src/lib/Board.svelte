@@ -7,7 +7,8 @@
   import SearchField from "./SearchField.svelte";
   import { caption, type FaceEvent, type Status } from "./face";
   import FaceView from "./FaceView.svelte";
-  import { applyChange, changeNames, retryDelay, withHead, type Change, type Head } from "./events";
+  import { applyChange, changeNames, withHead, type Change, type Head } from "./events";
+  import { live, within, type Live } from "./live";
   import { catchUp, catchingUp, currentPace, instant, setPace } from "./motion";
   import { stepMs, steps } from "./queue";
   import TypingLine from "./TypingLine.svelte";
@@ -22,9 +23,6 @@
   const url = `${base}/api/board`;
   const statusUrl = `${base}/api/status`;
   const streamUrl = `${base}/events`;
-  // The stream is alive while something came within this time: a ping
-  // every 25 s and a head after every reload.
-  const aliveMs = 60_000;
 
   // `snapshot` is the board shown; `received` the newest from the server.
   // They differ while the queue steps from one to the other.
@@ -38,10 +36,12 @@
   let pending = $state(new Set<string>());
   let typist: ReturnType<typeof TypingLine> | undefined = $state();
   let face: ReturnType<typeof FaceView> | undefined = $state();
-  let faceVersion = 0;
+  let faceSeen = "";
   let loading = false;
-  // When the stream last said anything; 0 while it is not open.
-  let heardAt = 0;
+  let stream: Live | null = null;
+  // A change did not fit: what is shown is wrong whatever its version says,
+  // and only a whole board puts it right.
+  let astray = false;
   // The columns of `received` with the changes of the batch played so far;
   // the head of the batch makes them the next board.
   let draft: Column[] | null = null;
@@ -126,8 +126,10 @@
   // The face (face.ts): a newer state moves it; news during a catch-up (the
   // stream opened again and replays what was missed) is not news.
   function faceState(st: Status): void {
-    if (st.version === faceVersion && faceVersion !== 0) return;
-    faceVersion = st.version;
+    // Versions begin again with the service, so the time tells them apart.
+    const seen = `${st.version} ${st.at}`;
+    if (seen === faceSeen) return;
+    faceSeen = seen;
     face?.update(st.metrics);
   }
 
@@ -142,7 +144,7 @@
     try {
       const headers: Record<string, string> = { Accept: "application/json" };
       if (statusTag) headers["If-None-Match"] = statusTag;
-      const resp = await fetch(statusUrl, { cache: "no-cache", headers });
+      const resp = await fetch(statusUrl, { cache: "no-cache", headers, signal: within() });
       if (resp.status !== 200) return; // 304 unchanged, 503 still loading
       statusTag = resp.headers.get("ETag") ?? "";
       faceState((await resp.json()) as Status);
@@ -155,11 +157,11 @@
     if (loading) return;
     loading = true;
     try {
-      const resp = await fetch(url, { cache: "no-cache", headers: { Accept: "application/json" } });
+      const resp = await fetch(url, { cache: "no-cache", headers: { Accept: "application/json" }, signal: within() });
       if (resp.status === 503) return; // the service is still loading the board
       if (!resp.ok) throw new Error(`${resp.status}`);
       const next = (await resp.json()) as Snapshot;
-      if (isNewer(received, next)) show(next);
+      if (astray || isNewer(received, next)) show(next);
       behind = false;
       failed = false;
       void loadStatus();
@@ -172,83 +174,58 @@
     }
   }
 
-  const alive = () => heardAt > 0 && Date.now() - heardAt < aliveMs;
+  const alive = () => stream?.alive() ?? false;
 
   // The stream: a snapshot first (or, after a drop, the changes since the
   // last event: EventSource sends Last-Event-ID by itself), then changes
   // closed by a head. A change that does not fit the board means the page
-  // lost track: it reads the whole board, and the stream goes on.
-  function listen(): () => void {
-    if (typeof EventSource !== "function") return () => {};
-    let source: EventSource | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let refusals = 0;
-    const heard = () => {
-      heardAt = Date.now();
-      refusals = 0;
-      now = new Date();
-      failed = false;
-    };
-    const open = () => {
-      source = new EventSource(streamUrl);
+  // lost track: the stream is opened anew and starts with the whole board,
+  // the only one the changes after it are sure to fit.
+  function listen(): Live {
+    const changes = changeNames.map((name) => [
+      name,
+      (data: string) => {
+        if (!received || astray) return;
+        draft = applyChange(draft ?? received.columns, name, JSON.parse(data) as Change);
+        if (draft) return;
+        astray = true;
+        stream?.restart();
+      },
+    ]);
+    return live(streamUrl, {
+      heard: () => {
+        now = new Date();
+        failed = false;
+      },
       // Opened or opened again: what comes first is the board or the changes
       // missed meanwhile, not news.
-      source.addEventListener("open", () => {
+      opened: () => {
         behind = false;
         quiet();
-      });
-      source.addEventListener("snapshot", (e) => {
-        heard();
-        draft = null;
-        const next = JSON.parse((e as MessageEvent<string>).data) as Snapshot;
-        if (isNewer(received, next)) show(next);
-      });
-      for (const name of changeNames) {
-        source.addEventListener(name, (e) => {
-          heard();
-          if (!received) return;
-          const change = JSON.parse((e as MessageEvent<string>).data) as Change;
-          draft = applyChange(draft ?? received.columns, name, change);
-          if (!draft) void load();
-        });
-      }
-      source.addEventListener("board", (e) => {
-        heard();
-        const head = JSON.parse((e as MessageEvent<string>).data) as Head;
-        const columns = draft;
-        draft = null;
-        if (!received) return;
-        const next = withHead(received, columns ?? received.columns, head);
-        if (isNewer(received, next)) show(next);
-      });
-      source.addEventListener("ping", heard);
-      source.addEventListener("status", (e) => {
-        heard();
-        faceState(JSON.parse((e as MessageEvent<string>).data) as Status);
-      });
-      source.addEventListener("face.event", (e) => {
-        heard();
-        faceNews(JSON.parse((e as MessageEvent<string>).data) as FaceEvent);
-      });
-      // EventSource comes back by itself after a drop; a refusal (429, 503,
-      // a proxy without the route) closes it for good: try again a little
-      // later, then less often (retryDelay), and poll meanwhile.
-      source.onerror = () => {
-        heardAt = 0;
+      },
+      lost: () => {
         draft = null;
         behind = true;
-        if (source?.readyState === EventSource.CLOSED) {
-          source = null;
-          refusals += 1;
-          retry = setTimeout(open, retryDelay(refusals));
-        }
-      };
-    };
-    open();
-    return () => {
-      clearTimeout(retry);
-      source?.close();
-    };
+      },
+      events: {
+        ...(Object.fromEntries(changes) as Record<string, (data: string) => void>),
+        snapshot: (data) => {
+          draft = null;
+          const next = JSON.parse(data) as Snapshot;
+          if (astray || isNewer(received, next)) show(next);
+          astray = false;
+        },
+        board: (data) => {
+          const columns = draft;
+          draft = null;
+          if (!received || astray) return;
+          const next = withHead(received, columns ?? received.columns, JSON.parse(data) as Head);
+          if (isNewer(received, next)) show(next);
+        },
+        status: (data) => faceState(JSON.parse(data) as Status),
+        "face.event": (data) => faceNews(JSON.parse(data) as FaceEvent),
+      },
+    });
   }
 
   // The address follows the query (search.ts, withQuery).
@@ -262,7 +239,7 @@
 
   $effect(() => {
     void load();
-    const unlisten = listen();
+    stream = listen();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && !alive()) void load();
     }, pollMs);
@@ -281,7 +258,8 @@
     };
     addEventListener("pageshow", onShow);
     return () => {
-      unlisten();
+      stream?.stop();
+      stream = null;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       removeEventListener("pageshow", onShow);
